@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   autoStep,
   compound,
+  dcaLadder,
   dcaAverage,
   leverageTrade,
   liquidationPrice,
@@ -100,5 +101,31 @@ describe("helpers", () => {
     expect(autoStep(88)).toBeCloseTo(0.1);
     expect(autoStep(72000)).toBe(100);
     expect(toNumStr(0.1 + 0.2, 8)).toBe("0.3");
+  });
+});
+
+describe("dcaLadder", () => {
+  it("splits equally down a linear ladder and averages the entry", () => {
+    const r = dcaLadder({ invest: 300, entry: 100, exit: 100, orders: 3, stepPct: 10 });
+    expect(r.rows.map((x) => x.price)).toEqual([100, 90, 80]);
+    expect(r.rows.map((x) => x.amount)).toEqual([100, 100, 100]);
+    expect(r.qty).toBeCloseTo(1 + 100 / 90 + 1.25);
+    expect(r.avg).toBeCloseTo(300 / r.qty);
+    // Selling at the buy price is profitable after a ladder fills, a lump sum is flat.
+    expect(r.pnl).toBeGreaterThan(0);
+    expect(r.lumpPnl).toBeCloseTo(0);
+    expect(r.edge).toBeCloseTo(r.pnl);
+  });
+  it("weights later orders with the size multiplier", () => {
+    const r = dcaLadder({ invest: 700, entry: 10, orders: 3, stepPct: 5, scale: 2 });
+    expect(r.rows.map((x) => x.amount)).toEqual([100, 200, 400]);
+  });
+  it("drops orders that would be priced at or below zero", () => {
+    const r = dcaLadder({ invest: 100, entry: 10, orders: 5, stepPct: 30 });
+    expect(r.rows).toHaveLength(4);
+  });
+  it("one order equals a lump-sum buy", () => {
+    const r = dcaLadder({ invest: 200, entry: 88, exit: 97, orders: 1, stepPct: 5 });
+    expect(r.pnl).toBeCloseTo(spotTrade({ invest: 200, entry: 88, exit: 97 }).pnl);
   });
 });

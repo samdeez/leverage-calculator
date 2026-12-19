@@ -190,4 +190,60 @@ export function dcaAverage(buys) {
   return { usd, qty, avg: qty ? usd / qty : 0 };
 }
 
+/**
+ * DCA ladder: split `invest` into `orders` buys, each `stepPct` below the
+ * previous (linear from `entry`), sized by `scale` (1 = equal, 1.5 = each
+ * order 1.5x the last). Every row carries cumulative totals and the P&L at
+ * `exit` if the ladder fills down to that row. `feePct` is round trip.
+ */
+export function dcaLadder({ invest, entry, exit, orders, stepPct, scale = 1, feePct = 0 }) {
+  const inv = num(invest);
+  const en = num(entry);
+  const ex = num(exit);
+  const n = Math.max(1, Math.min(50, Math.floor(num(orders)) || 1));
+  const step = num(stepPct) / 100;
+  const k = num(scale) > 0 ? num(scale) : 1;
+  const weights = Array.from({ length: n }, (_, i) => Math.pow(k, i));
+  const wSum = weights.reduce((a, b) => a + b, 0);
+  const rows = [];
+  let cumUsd = 0;
+  let cumQty = 0;
+  for (let i = 0; i < n; i++) {
+    const price = en * (1 - step * i);
+    if (price <= 0) break;
+    const amount = (inv * weights[i]) / wSum;
+    const qty = amount / price;
+    cumUsd += amount;
+    cumQty += qty;
+    const fees = (cumUsd * num(feePct)) / 100;
+    const pnl = ex ? cumQty * ex - cumUsd - fees : 0;
+    rows.push({
+      i: i + 1,
+      price,
+      drop: -step * i * 100,
+      amount,
+      qty,
+      cumUsd,
+      cumQty,
+      avg: cumUsd / cumQty,
+      pnl,
+      roi: cumUsd ? (pnl / cumUsd) * 100 : 0,
+    });
+  }
+  const last = rows[rows.length - 1] || { cumUsd: 0, cumQty: 0, avg: 0, pnl: 0, roi: 0 };
+  const lump = spotTrade({ invest: last.cumUsd, entry: en, exit: ex, feePct });
+  return {
+    rows,
+    avg: last.avg,
+    qty: last.cumQty,
+    invested: last.cumUsd,
+    pnl: last.pnl,
+    roi: last.roi,
+    lowest: rows.length ? rows[rows.length - 1].price : 0,
+    breakEven: last.cumQty ? (last.cumUsd * (1 + num(feePct) / 100)) / last.cumQty : 0,
+    lumpPnl: lump.pnl,
+    edge: last.pnl - lump.pnl,
+  };
+}
+
 export const SCENARIO_MOVES = [-50, -25, -10, -5, -2, 2, 5, 10, 25, 50, 100];

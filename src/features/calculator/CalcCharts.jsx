@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
 import LineChart from "../../components/charts/LineChart";
+import NumberField from "../../components/NumberField";
 import { Card, Private } from "../../components/ui";
-import { fmt, fmtCompact, fmtPct, fmtPrice, fmtUsd, signClass } from "../../lib/format";
+import { fmt, fmtCompact, fmtPct, fmtPrice, fmtToken, fmtUsd, signClass } from "../../lib/format";
 import { SCENARIO_MOVES, num, priceFromPct } from "../../lib/math";
 import { runCalc } from "./config";
 
@@ -110,21 +111,25 @@ export function ScenarioCard({ mode, s, onPick }) {
   );
 }
 
-/** Compound growth for the spot tab. */
-export function CompoundCard({ s, comp, local }) {
-  const trades = Math.floor(num(s.trades));
+/**
+ * Compound growth. Spot repeats the price move; leverage repeats the whole
+ * trade's ROI on collateral (fees and funding included).
+ */
+export function CompoundCard({ trades: tradesRaw, pct, label, comp, local, wiped }) {
+  const trades = Math.floor(num(tradesRaw));
   return (
     <>
       <p className="outputLabel">Compounding:</p>
       <div className="resultgrid compound">
         <div className="muted">
           profit after <span className="bright big">{fmt(trades, 0)}</span> compound trades at{" "}
-          <span className={signClass(s.pct)}>{fmtPct(s.pct)}</span>:
+          <span className={signClass(pct)}>{fmtPct(pct)}</span> {label}:
         </div>
         <div className="gold big">
           <Private>{fmtUsd(comp.profit, { dp: 0 })}</Private>
           <span className="muted small"> ({fmt(comp.multiple, 2)}x)</span>
         </div>
+        {wiped && <div className="neg small">A liquidation wipes the collateral: compounding stops at zero.</div>}
         {local && (
           <div className="muted">
             <Private>{local(comp.profit)}</Private>
@@ -142,5 +147,101 @@ export function CompoundCard({ s, comp, local }) {
         )}
       </div>
     </>
+  );
+}
+
+/** DCA ladder: split the buy into orders stepping down from the entry. */
+export function DcaCard({ s, dca, patch }) {
+  const entry = num(s.entry);
+  const hasExit = num(s.exit) > 0;
+  const n = dca.rows.length;
+  return (
+    <Card
+      title="DCA ladder"
+      className="dcaCard"
+      actions={<span className="muted tiny">splits the buy amount into orders below the buy price</span>}
+    >
+      <div className="dcaInputs" data-fieldgroup>
+        <label>
+          <span className="muted tiny">Orders</span>
+          <NumberField value={s.dcaOrders} onChange={(v) => patch({ dcaOrders: v })} step={1} min={1} max={50} decimalScale={0} aria-label="DCA orders" />
+        </label>
+        <label>
+          <span className="muted tiny">Step down %</span>
+          <NumberField value={s.dcaStep} onChange={(v) => patch({ dcaStep: v })} step={0.5} max={50} aria-label="DCA step percent" />
+        </label>
+        <label>
+          <span className="muted tiny">Size × per order</span>
+          <NumberField value={s.dcaScale} onChange={(v) => patch({ dcaScale: v })} step={0.1} min={0.1} max={5} aria-label="DCA size multiplier" />
+        </label>
+      </div>
+
+      {!entry || !num(s.invest) ? (
+        <div className="chartEmpty" style={{ height: 80 }}>Enter a buy amount and buy price</div>
+      ) : (
+        <>
+          <div className="historyStats">
+            <span>
+              <span className="muted tiny">Avg entry </span>
+              <b>${fmtPrice(dca.avg)}</b> <span className="muted tiny">({fmtPct(((dca.avg - entry) / entry) * 100)})</span>
+            </span>
+            <span>
+              <span className="muted tiny">Tokens </span>
+              {fmtToken(dca.qty)} {s.asset}
+            </span>
+            <span>
+              <span className="muted tiny">Lowest order </span>${fmtPrice(dca.lowest)}
+            </span>
+            <span>
+              <span className="muted tiny">Break-even </span>${fmtPrice(dca.breakEven)}
+            </span>
+            {hasExit && (
+              <span title="All orders filled, sold at the sell price — compared with buying everything at the buy price">
+                <span className="muted tiny">P&L if all fill </span>
+                <b className={signClass(dca.pnl)}>
+                  <Private>{fmtUsd(dca.pnl, { sign: true })}</Private>
+                </b>{" "}
+                <span className={`tiny ${signClass(dca.edge)}`}>({fmtUsd(dca.edge, { sign: true })} vs lump sum)</span>
+              </span>
+            )}
+          </div>
+          <div className="tableScroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Price</th>
+                  <th>Drop</th>
+                  <th>Amount</th>
+                  <th>Tokens</th>
+                  <th>Avg entry</th>
+                  {hasExit && <th>P&L if filled to here</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {dca.rows.map((r) => (
+                  <tr key={r.i}>
+                    <td className="muted">{r.i}</td>
+                    <td>${fmtPrice(r.price)}</td>
+                    <td className={signClass(r.drop)}>{r.i === 1 ? "—" : fmtPct(r.drop, { dp: 1 })}</td>
+                    <td>
+                      <Private>{fmtUsd(r.amount)}</Private>
+                    </td>
+                    <td>{fmtToken(r.qty)}</td>
+                    <td>${fmtPrice(r.avg)}</td>
+                    {hasExit && (
+                      <td className={signClass(r.pnl)}>
+                        <Private>{fmtUsd(r.pnl, { sign: true })}</Private> <span className="muted tiny">{fmtPct(r.roi, { dp: 1 })}</span>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {n < Math.floor(num(s.dcaOrders)) && <p className="warn tiny">Some orders would fall below $0 and were dropped — lower the step.</p>}
+        </>
+      )}
+    </Card>
   );
 }

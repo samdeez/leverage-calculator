@@ -90,3 +90,25 @@ describe("Leverage calculator", () => {
     expect(screen.getByText("120")).toBeInTheDocument(); // +$120 on a 6x short
   });
 });
+
+describe("Leverage compounding and spot DCA", () => {
+  it("compounds the leverage ROI per trade", () => {
+    renderCalc("leverage");
+    userEvent.type(screen.getByLabelText("Collateral"), "100");
+    userEvent.type(screen.getByLabelText("Entry Price"), "100");
+    userEvent.type(screen.getByLabelText("Fees"), "{selectall}0");
+    userEvent.type(screen.getByLabelText("Funding Rate"), "{selectall}0");
+    userEvent.type(screen.getByLabelText("Leverage"), "{selectall}2");
+    userEvent.type(screen.getByLabelText("Exit Price"), "105"); // +10% ROI per trade at 2x
+    userEvent.type(screen.getByLabelText("Compound Trades"), "{selectall}3");
+    // 100 × 1.1³ − 100 = 33.1 → "$33"
+    expect(screen.getByText("$33")).toBeInTheDocument();
+  });
+
+  it("shows a DCA ladder on spot", () => {
+    renderCalc("spot");
+    expect(screen.getByText("DCA ladder")).toBeInTheDocument();
+    // Defaults: $200 over 4 orders from $88 stepping 5% → lowest order 88 × 0.85
+    expect(screen.getAllByText("$74.8").length).toBeGreaterThan(0);
+  });
+});

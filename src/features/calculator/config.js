@@ -1,7 +1,19 @@
-import { compound, leverageTrade, spotTrade } from "../../lib/math";
+import { compound, dcaLadder, leverageTrade, spotTrade } from "../../lib/math";
 
 export const DEFAULTS = {
-  spot: { asset: "SOL", invest: "200", entry: "88", exit: "", pct: "", anchor: "exit", fee: "0", trades: "1" },
+  spot: {
+    asset: "SOL",
+    invest: "200",
+    entry: "88",
+    exit: "",
+    pct: "",
+    anchor: "exit",
+    fee: "0",
+    trades: "1",
+    dcaOrders: "4",
+    dcaStep: "5",
+    dcaScale: "1",
+  },
   leverage: {
     asset: "SOL",
     invest: "",
@@ -15,6 +27,7 @@ export const DEFAULTS = {
     funding: "0.007",
     hours: "48",
     mmr: "0",
+    trades: "1",
   },
 };
 
@@ -36,11 +49,20 @@ export function runCalc(mode, s, exit = s.exit) {
   });
 }
 
-export const runCompound = (s) => compound(s.invest, s.pct, s.trades);
+/**
+ * Compound growth over `trades` repeats. Spot compounds the price move;
+ * leverage compounds the trade's ROI on collateral (fees and funding
+ * included), so a liquidation wipes the balance.
+ */
+export const runCompound = (mode, s, r) =>
+  mode === "spot" ? compound(s.invest, s.pct, s.trades) : compound(s.invest, Math.max(-100, r?.roi ?? 0), s.trades);
+
+export const runDca = (s) =>
+  dcaLadder({ invest: s.invest, entry: s.entry, exit: s.exit, orders: s.dcaOrders, stepPct: s.dcaStep, scale: s.dcaScale, feePct: s.fee });
 
 const SHARE_KEYS = {
-  spot: ["asset", "invest", "entry", "exit", "fee", "trades"],
-  leverage: ["asset", "invest", "entry", "exit", "side", "leverage", "fee", "funding", "hours", "mmr"],
+  spot: ["asset", "invest", "entry", "exit", "fee", "trades", "dcaOrders", "dcaStep", "dcaScale"],
+  leverage: ["asset", "invest", "entry", "exit", "side", "leverage", "fee", "funding", "hours", "mmr", "trades"],
 };
 
 export function toShareHash(mode, s) {

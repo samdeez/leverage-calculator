@@ -10,8 +10,8 @@ import { journalStore, uid } from "../../lib/idbStore";
 import { ASSET_SYMBOLS } from "../../lib/live";
 import { clamp, num, priceDecimals, toNumStr } from "../../lib/math";
 import { setSettings, useSettings } from "../../lib/settingsStore";
-import { CompoundCard, PayoffCard, ScenarioCard } from "./CalcCharts";
-import { DEFAULTS, fromShareHash, runCalc, runCompound, toShareHash } from "./config";
+import { CompoundCard, DcaCard, PayoffCard, ScenarioCard } from "./CalcCharts";
+import { DEFAULTS, fromShareHash, runCalc, runCompound, runDca, toShareHash } from "./config";
 import { setEntry, setExit, setPct } from "./linkedPrices";
 
 const NOTES = {
@@ -43,7 +43,16 @@ export default function TradeCalculator({ mode, active, incoming }) {
 
   // Prefill from elsewhere in the app (e.g. "open in calculator" on a holding).
   useEffect(() => {
-    if (incoming?.mode === mode) setS((cur) => setEntry({ ...cur, ...incoming.patch }, incoming.patch.entry ?? cur.entry));
+    if (incoming?.mode !== mode) return;
+    const { patch: inc } = incoming;
+    setS((cur) => {
+      let next = setEntry({ ...cur, ...inc }, inc.entry ?? cur.entry);
+      // A target sent along (exit price or % move) becomes the anchored field.
+      if (inc.exit != null) next = setExit(next, inc.exit);
+      else if (inc.pct != null) next = setPct(next, inc.pct);
+      return next;
+    });
+    setTrack(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming?.nonce]);
 
@@ -54,7 +63,8 @@ export default function TradeCalculator({ mode, active, incoming }) {
 
   const patch = (p) => setS((cur) => ({ ...cur, ...p }));
   const r = useMemo(() => runCalc(mode, s), [mode, s]);
-  const comp = useMemo(() => (isLev ? null : runCompound(s)), [isLev, s]);
+  const comp = useMemo(() => runCompound(mode, s, r), [mode, s, r]);
+  const dca = useMemo(() => (isLev ? null : runDca(s)), [isLev, s]);
   const local = (v) => `${fmt(num(v) * num(settings.localRate), 0)} ${settings.localSymbol}`;
   const showLocal = settings.showLocal && num(settings.localRate) > 0;
 
@@ -229,11 +239,10 @@ export default function TradeCalculator({ mode, active, incoming }) {
                 <NumberField value={s.mmr} onChange={(v) => patch({ mmr: v })} step={0.1} max={50} placeholder="0" aria-label="Maintenance Margin" />
               </Field>
             </>
-          ) : (
-            <Field label="Compound Trades:" suffix="#">
-              <NumberField value={s.trades} onChange={(v) => patch({ trades: v })} step={1} max={10000} decimalScale={0} placeholder="1" aria-label="Compound Trades" />
-            </Field>
-          )}
+          ) : null}
+          <Field label="Compound Trades:" suffix="#">
+            <NumberField value={s.trades} onChange={(v) => patch({ trades: v })} step={1} max={10000} decimalScale={0} placeholder="1" aria-label="Compound Trades" />
+          </Field>
 
           <Field label="USD Price:" suffix={settings.localSymbol}>
             <NumberField value={String(settings.localRate ?? "")} onChange={(v) => setSettings({ localRate: v })} step={1000} placeholder="0" aria-label="USD Price" />
@@ -350,7 +359,11 @@ export default function TradeCalculator({ mode, active, incoming }) {
           </div>
 
           {isLev && <LiquidationPanel s={s} r={r} />}
-          {!isLev && <CompoundCard s={s} comp={comp} local={showLocal ? local : null} />}
+          {isLev ? (
+            <CompoundCard trades={s.trades} pct={r.roi} label="ROI per trade" comp={comp} local={showLocal ? local : null} wiped={r.roi <= -100} />
+          ) : (
+            <CompoundCard trades={s.trades} pct={s.pct} label="per trade" comp={comp} local={showLocal ? local : null} />
+          )}
         </div>
       </div>
 
@@ -358,6 +371,11 @@ export default function TradeCalculator({ mode, active, incoming }) {
         <PayoffCard mode={mode} s={s} r={r} onPick={(price) => { setTrack(false); setS((c) => setExit(c, toNumStr(price, priceDecimals(price)))); }} />
         <ScenarioCard mode={mode} s={s} onPick={(pct) => { setTrack(false); setS((c) => setPct(c, String(pct))); }} />
       </div>
+      {!isLev && (
+        <div className="chartRow single">
+          <DcaCard s={s} dca={dca} patch={patch} />
+        </div>
+      )}
     </div>
   );
 }

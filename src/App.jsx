@@ -6,6 +6,7 @@ import { Kbd } from "./components/ui";
 import { PortfolioProvider } from "./context/Portfolio";
 import { ToastProvider, useToast } from "./context/Toast";
 import TradeCalculator from "./features/calculator/TradeCalculator";
+import Ideas from "./features/ideas/Ideas";
 import Portfolio from "./features/portfolio/Portfolio";
 import Tools, { AlertWatcher } from "./features/tools/Tools";
 import { useHotkeys } from "./hooks/useHotkeys";
@@ -18,6 +19,7 @@ const TABS = [
   { id: "leverage", label: "Leverage" },
   { id: "portfolio", label: "Portfolio" },
   { id: "tools", label: "Tools" },
+  { id: "ideas", label: "Ideas" },
 ];
 
 function Shell() {
@@ -115,6 +117,7 @@ function Shell() {
             <div key={t.id} role="tabpanel" hidden={tab !== t.id}>
               {(t.id === "spot" || t.id === "leverage") && <TradeCalculator mode={t.id} active={tab === t.id} incoming={incoming} />}
               {t.id === "portfolio" && <Portfolio active={tab === t.id} openInCalculator={(patch) => sendToCalc("spot", patch)} />}
+              {t.id === "ideas" && <Ideas active={tab === t.id} openCalc={(mode, patch) => sendToCalc(mode, patch)} />}
               {t.id === "tools" && <Tools active={tab === t.id} loadScenario={(mode, state) => sendToCalc(mode, state)} />}
             </div>
           ) : null

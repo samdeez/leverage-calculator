@@ -79,3 +79,11 @@ export async function jupHoldings(address) {
   }
   return { lamports: Number(res?.amount || 0), tokens };
 }
+
+/**
+ * Trending Solana tokens from Jupiter. category: toptrending | toptraded |
+ * toporganicscore; interval: 5m | 1h | 6h | 24h.
+ */
+export async function jupTopTokens(category = "toptrending", interval = "1h", limitN = 30) {
+  return limit(() => getJson(`${BASE}/tokens/v2/${category}/${interval}?limit=${limitN}`, { headers: headers() }));
+}

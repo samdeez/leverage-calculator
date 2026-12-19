@@ -8,7 +8,8 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 - Linked entry / exit / % change fields. The field you are typing in is never rewritten.
 - Long/short, leverage slider, round-trip fees, funding, maintenance margin, liquidation and break-even prices, distance-to-liquidation meter
 - Interactive P&L-vs-exit-price chart (click or drag to set the exit) and a clickable scenario table
-- Compound growth chart (spot)
+- Compound growth chart: spot compounds the price move, leverage compounds the full trade ROI (fees and funding included)
+- DCA ladder (spot): split the buy into orders stepping down from the entry, with size multiplier, average entry, break-even and P&L versus a lump-sum buy
 - Live prices: **Live** (`P`) fills the entry price and **Track** (`T`) makes the exit follow the market in real time
 - Results in USD and a configurable local currency
 - Share links (`C`), save to journal (`J`), and inputs that persist across reloads
@@ -21,9 +22,11 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 - Allocation donut by asset, chain or wallet; a sortable and searchable holdings table; recent activity
 - Wallets can be renamed, reordered or excluded from the total, and any holding can be opened in the calculator
 
+**Ideas**: live market read from the Fear & Greed index, CoinGecko (majors, total market, sector "niches") and Jupiter (trending Solana tokens with buy/sell flow, organic score and audit flags). Rule-based ideas (sentiment regime, bounce / breakout / overextended majors, sector rotation, clean Solana momentum vs. red-flag hype, and checks on your own portfolio) each explain their reasoning and open the plan in Spot or Leverage, or set a price alert in one click. Heuristics only, not financial advice.
+
 **Tools**: risk-based position sizing (R:R, required leverage), DCA averaging, a trade journal with CSV export, and price alerts (in-app and browser notifications).
 
-**Keyboard**: press `?` to see every shortcut. `1`–`4` switch tabs, and `↑`/`↓` step any number input (`Shift` ×10, `Alt` ×0.1). `Enter` moves to the next field and `H` turns on privacy mode. Hint badges can be switched off in Settings (`,`).
+**Keyboard**: press `?` to see every shortcut. `1`–`5` switch tabs, and `↑`/`↓` step any number input (`Shift` ×10, `Alt` ×0.1). `Enter` moves to the next field and `H` turns on privacy mode. Hint badges can be switched off in Settings (`,`).
 
 ## Data sources
 
