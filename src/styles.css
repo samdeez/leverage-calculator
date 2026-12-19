@@ -1759,3 +1759,44 @@ tr.clickable:hover {
     grid-template-columns: 1fr 1fr 2fr;
   }
 }
+
+/* $1M dream */
+.dream {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.presetRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.chipBtn {
+  border: 1px solid var(--line) !important;
+  border-radius: 999px;
+  padding: 3px 10px !important;
+}
+.dreamPlans {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 10px;
+  transition: opacity 0.15s;
+}
+.dreamPlans.stale {
+  opacity: 0.6;
+}
+.dreamTable tr.current {
+  background: #2f4f4f55;
+}
+.oddsCell {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+}
+.dreamTable .shareBar {
+  min-width: 90px;
+}
