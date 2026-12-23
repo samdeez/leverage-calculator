@@ -4,9 +4,12 @@ import { useToast } from "../../context/Toast";
 import { usePortfolio } from "../../context/Portfolio";
 import { CHAIN_FAMILIES, detectChain, resolveAddress } from "../../lib/chains";
 import { EVM_CHAINS } from "../../lib/chains/evm";
+import { ALL, createWallet, portfolioOf } from "../../lib/portfolioStore";
+import { syncWallets } from "../../lib/portfolioSync";
 
 export default function AddWallet({ inputRef, onDone }) {
-  const { addWallet, wallets } = usePortfolio();
+  const { allWallets: wallets, portfolios, activeId } = usePortfolio();
+  const portfolioId = activeId === ALL ? portfolios[0].id : activeId;
   const toast = useToast();
   const [address, setAddress] = useState("");
   const [label, setLabel] = useState("");
@@ -22,17 +25,20 @@ export default function AddWallet({ inputRef, onDone }) {
     setBusy(true);
     try {
       const resolved = await resolveAddress(address, family);
-      if (wallets.some((w) => w.address === resolved && w.family === family)) {
-        toast("Wallet already tracked", "warn");
+      const same = wallets.find((w) => w.address === resolved && w.family === family);
+      if (same) {
+        toast(`Already tracked as "${same.label}" in ${portfolios.find((x) => x.id === portfolioOf(same, portfolios))?.name}`, "warn", 5000);
         return;
       }
-      addWallet({
+      const wallet = createWallet({
+        portfolioId,
         family,
         address: resolved,
         label: label.trim() || (address.endsWith(".sol") ? address : `${CHAIN_FAMILIES[family].label} ${wallets.length + 1}`),
         ...(family === "evm" ? { chains } : {}),
       });
-      toast("Wallet added — syncing…", "ok");
+      syncWallets([wallet.id]);
+      toast(portfolios.length > 1 ? `Wallet added to ${portfolios.find((x) => x.id === portfolioId)?.name}` : "Wallet added", "ok");
       setAddress("");
       setLabel("");
       setOverride("");

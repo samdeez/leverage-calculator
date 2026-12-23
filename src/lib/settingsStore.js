@@ -12,7 +12,8 @@ export const DEFAULT_SETTINGS = {
   solanaWs: "",
   jupiterKey: "",
   priceSource: "auto", // auto | coinbase | okx | poll
-  refreshSec: 30,
+  liveWallets: false, // push SOL balance changes over the RPC WebSocket
+  activePortfolio: "main", // portfolio id, or "all"
   snapshotMin: 5,
   showHints: true,
   privacy: false,

@@ -1,29 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Donut, { toSlices } from "../../components/charts/Donut";
 import Sparkline from "../../components/charts/Sparkline";
-import { Card, Kbd, Private, Segmented, StatusDot } from "../../components/ui";
-import { canLoadOlder, usePortfolio } from "../../context/Portfolio";
+import { Card, Kbd, Private, Segmented } from "../../components/ui";
+import { usePortfolio } from "../../context/Portfolio";
 import { useToast } from "../../context/Toast";
 import { useHotkeys } from "../../hooks/useHotkeys";
-import { useFeedStatus } from "../../hooks/useLivePrice";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { KINDS, changeUsd, isFailedTrade, isTrade } from "../../lib/activity";
 import { CHAIN_FAMILIES, CHAIN_NAMES } from "../../lib/chains";
 import { EVM_CHAINS } from "../../lib/chains/evm";
 import { fmtDate, fmtPct, fmtPrice, fmtToken, fmtUsd, shortAddr, signClass, timeAgo } from "../../lib/format";
-import { RANGES } from "../../lib/history";
+import { RANGES, seriesFor } from "../../lib/history";
 import { ASSETS } from "../../lib/live";
+import { ALL, moveWallet, portfolioOf, removeWallet, updateWallet } from "../../lib/portfolioStore";
+import { canLoadOlder, loadOlderEvents, syncWallets, useSyncStatus } from "../../lib/portfolioSync";
 import { useSettings } from "../../lib/settingsStore";
 import AddWallet from "./AddWallet";
 import HistoryCard, { HISTORY_MODES } from "./HistoryCard";
+import PortfolioBar from "./PortfolioBar";
+import SyncStatus from "./SyncStatus";
 
 const RANGE_KEYS = Object.keys(RANGES);
 
 export default function Portfolio({ active, openInCalculator }) {
   const p = usePortfolio();
   const settings = useSettings();
-  const feed = useFeedStatus();
-  const toast = useToast();
   const [view, setView] = usePersistentState("levcal:portfolio.view.v1", {
     range: "1W",
     walletId: "",
@@ -49,16 +50,24 @@ export default function Portfolio({ active, openInCalculator }) {
   const patchView = (patch) => setView((v) => ({ ...v, ...patch }));
   const selected = p.wallets.find((w) => w.id === view.walletId) || null;
   const noWallets = p.wallets.length === 0;
+  // The wallets everything below is about: one wallet, or the visible ones in this portfolio.
+  const scope = useMemo(() => (selected ? [selected] : p.wallets.filter((w) => !w.hidden)), [selected, p.wallets]);
+  const shownIds = p.wallets.map((w) => w.id);
+  const lastSynced = Math.min(...p.wallets.map((w) => p.byWallet[w.id]?.fetchedAt || 0), Infinity);
 
   useEffect(() => {
-    if ((showAdd || noWallets) && active) addRef.current?.focus();
-  }, [showAdd, noWallets, active]);
+    if (showAdd && active) addRef.current?.focus();
+  }, [showAdd, active]);
 
   useHotkeys(
     "Portfolio",
     [
       { id: "add", keys: ["a"], label: "Add wallet", run: () => setShowAdd(true) },
-      { id: "refresh", keys: ["u"], label: "Refresh all wallets", run: () => { p.refreshAll(); toast("Refreshing wallets…"); } },
+      { id: "refresh", keys: ["u"], label: "Refresh all wallets", run: () => { syncWallets(shownIds); } },
+      { id: "portfolio", keys: ["p"], label: "Next portfolio", run: () => {
+          const ids = p.portfolios.length > 1 ? [ALL, ...p.portfolios.map((x) => x.id)] : [p.activeId];
+          p.setActive(ids[(ids.indexOf(p.activeId) + 1) % ids.length]);
+        } },
       { id: "search", keys: ["f", "/"], label: "Search holdings", run: () => searchRef.current?.focus() },
       { id: "range", keys: ["g"], label: "Cycle history range", run: () => patchView({ range: RANGE_KEYS[(RANGE_KEYS.indexOf(view.range) + 1) % RANGE_KEYS.length] }) },
       { id: "wallet", keys: ["w"], label: "Cycle wallet filter", run: () => {
@@ -94,12 +103,10 @@ export default function Portfolio({ active, openInCalculator }) {
   }, [selected, source, p.summary.assets, view.hideDust, view.sort, query, settings.dustUsd]);
 
   const total = selected ? source?.total ?? 0 : p.summary.total;
-  const events = useMemo(() => {
-    const ids = selected ? [selected.id] : p.wallets.filter((w) => !w.hidden).map((w) => w.id);
-    return ids
-      .flatMap((id) => (p.events[id]?.events || []).map((e) => ({ ...e, walletId: id })))
-      .sort((a, b) => b.time - a.time);
-  }, [selected, p.wallets, p.events]);
+  const events = useMemo(
+    () => scope.flatMap((w) => (p.events[w.id]?.events || []).map((e) => ({ ...e, walletId: w.id }))).sort((a, b) => b.time - a.time),
+    [scope, p.events]
+  );
   const change = selected ? source?.change ?? 0 : p.summary.change;
   const changePct = total - change ? (change / (total - change)) * 100 : 0;
 
@@ -121,14 +128,19 @@ export default function Portfolio({ active, openInCalculator }) {
     return toSlices(Object.entries(bySymbol).map(([k, v]) => ({ key: k, label: k, value: v })));
   }, [view.alloc, holdings, p.wallets, p.byWallet]);
 
-  const sparkFor = (walletId) => p.history.slice(-48).map((s) => (walletId ? s.wallets?.[walletId] ?? 0 : s.total));
+  const sparkFor = (ids) => seriesFor(p.history.slice(-48), { walletIds: ids }).map((x) => x.y);
+  const portfolioName = p.portfolios.find((x) => x.id === p.activeId)?.name;
+
+  if (!p.ready) return <div className="portfolio"><div className="chartEmpty" style={{ height: 160 }}>Opening your portfolio…</div></div>;
 
   return (
     <div className="portfolio">
+      <PortfolioBar />
+
       {/* ------------------------------------------------------- SUMMARY */}
       <div className="summary resultgrid hero">
         <div>
-          <div className="muted tiny">{selected ? selected.label : "Total portfolio"}</div>
+          <div className="muted tiny">{selected ? selected.label : p.activeId === ALL ? "All portfolios" : p.portfolios.length > 1 ? portfolioName : "Total portfolio"}</div>
           <div className="heroPnl">
             <span className="heroCur">$</span>
             <Private>
@@ -147,20 +159,12 @@ export default function Portfolio({ active, openInCalculator }) {
           )}
         </div>
         <div className="summaryMeta">
-          <Sparkline values={sparkFor(selected?.id)} width={120} height={36} />
-          <div className="statusLine">
-            <StatusDot status={p.solStatus} label={`Solana ${p.solStatus}`} />
-            <StatusDot status={feed} label={`Prices ${feed}`} />
-          </div>
-          <div className="summaryActions">
-            <button type="button" onClick={() => setShowAdd((v) => !v)}>
-              + Wallet <Kbd combo="a" />
-            </button>
-            <button type="button" onClick={p.refreshAll} disabled={p.refreshing.size > 0}>
-              {p.refreshing.size ? "Syncing…" : "Refresh"} <Kbd combo="u" />
-            </button>
-          </div>
+          <Sparkline values={sparkFor(scope.map((w) => w.id))} width={120} height={36} />
+          <button type="button" onClick={() => setShowAdd((v) => !v)}>
+            + Wallet <Kbd combo="a" />
+          </button>
         </div>
+        {!noWallets && <SyncStatus walletIds={shownIds} lastSynced={Number.isFinite(lastSynced) ? lastSynced : 0} />}
       </div>
 
       {(showAdd || noWallets) && (
@@ -180,14 +184,12 @@ export default function Portfolio({ active, openInCalculator }) {
               setMode={(historyMode) => patchView({ historyMode })}
               range={view.range}
               setRange={(range) => patchView({ range })}
-              walletId={selected?.id}
+              walletIds={scope.map((w) => w.id)}
               walletLabel={selected?.label}
               total={total}
-              ready={(selected ? [selected] : p.wallets.filter((w) => !w.hidden)).every((w) => p.cache[w.id]?.fetchedAt || p.cache[w.id]?.error)}
-              syncing={(selected ? [selected] : p.wallets.filter((w) => !w.hidden)).some((w) => !p.events[w.id]?.syncedAt)}
-              syncErrors={(selected ? [selected] : p.wallets.filter((w) => !w.hidden))
-                .map((w) => p.events[w.id]?.error && `${w.label}: ${p.events[w.id].error}`)
-                .filter(Boolean)}
+              ready={scope.every((w) => p.byWallet[w.id]?.fetchedAt || p.byWallet[w.id]?.error)}
+              syncing={scope.some((w) => !p.events[w.id]?.syncedAt)}
+              syncErrors={scope.map((w) => p.events[w.id]?.error && `${w.label}: ${p.events[w.id].error}`).filter(Boolean)}
             />
             <Card
               title="Allocation"
@@ -206,7 +208,7 @@ export default function Portfolio({ active, openInCalculator }) {
             >
               <Donut
                 items={slices}
-                centerLabel={<Private>{fmtUsd(total, { dp: 0 })}</Private>}
+                centerLabel={fmtUsd(total, { dp: 0 })}
                 format={(v) => fmtUsd(v)}
                 onSelect={(it) => view.alloc === "wallet" && it.key !== "other" && patchView({ walletId: it.key })}
               />
@@ -264,6 +266,9 @@ export default function Portfolio({ active, openInCalculator }) {
                             <b>{h.symbol}</b>
                             {!h.verified && <span className="badge warn" title="Not verified by Jupiter">?</span>}
                             <div className="muted tiny">
+                              <span className="phoneOnly">
+                                <Private>{fmtToken(h.amount)}</Private> ·{" "}
+                              </span>
                               {CHAIN_NAMES[h.chain] || h.chain}
                               {h.wallets?.length > 1 && ` · ${h.wallets.length} wallets`}
                             </div>
@@ -306,7 +311,7 @@ export default function Portfolio({ active, openInCalculator }) {
                   {!holdings.length && (
                     <tr>
                       <td colSpan={6} className="muted center">
-                        {p.refreshing.size ? "Loading balances…" : "No holdings to show"}
+                        {scope.some((w) => !p.byWallet[w.id]?.fetchedAt && !p.byWallet[w.id]?.error) ? "Loading balances…" : "No holdings to show"}
                       </td>
                     </tr>
                   )}
@@ -324,9 +329,11 @@ export default function Portfolio({ active, openInCalculator }) {
 
 function WalletList({ view, patchView, sparkFor }) {
   const p = usePortfolio();
+  const sync = useSyncStatus();
   const toast = useToast();
   const [editing, setEditing] = useState(null);
   const total = p.summary.total;
+  const shownIds = p.wallets.map((w) => w.id);
 
   const copy = async (addr) => {
     try {
@@ -351,9 +358,10 @@ function WalletList({ view, patchView, sparkFor }) {
           const data = p.byWallet[w.id] || {};
           const fam = CHAIN_FAMILIES[w.family];
           const isSel = view.walletId === w.id;
+          const step = sync.running ? sync.wallets[w.id] : null;
           const explorer = w.family === "evm" ? `${EVM_CHAINS[0].explorer}${w.address}` : `${fam.explorer}${w.address}`;
           return (
-            <li key={w.id} className={`${isSel ? "selected" : ""} ${w.hidden ? "hiddenW" : ""} ${p.flash[w.id] ? `flash-${p.flash[w.id]}` : ""}`}>
+            <li key={w.id} className={`${isSel ? "selected" : ""} ${w.hidden ? "hiddenW" : ""} ${step === "queued" || step === "balances" ? "syncing" : ""}`}>
               <button type="button" className="walletMain" onClick={() => patchView({ walletId: isSel ? "" : w.id })}>
                 <span className={`chainBadge ${w.family}`}>{fam.short}</span>
                 <span className="walletName">
@@ -364,7 +372,7 @@ function WalletList({ view, patchView, sparkFor }) {
                       defaultValue={w.label}
                       onClick={(e) => e.stopPropagation()}
                       onBlur={(e) => {
-                        p.updateWallet(w.id, { label: e.target.value.trim() || w.label });
+                        updateWallet(w.id, { label: e.target.value.trim() || w.label });
                         setEditing(null);
                       }}
                       onKeyDown={(e) => {
@@ -377,16 +385,21 @@ function WalletList({ view, patchView, sparkFor }) {
                   )}
                   <span className="muted tiny">
                     {shortAddr(w.address, 5)} ·{" "}
-                    {p.refreshing.has(w.id)
-                      ? "syncing…"
-                      : data.error
-                        ? <span className="neg" title={data.error}>error</span>
-                        : data.fetchedAt
-                          ? `${timeAgo(data.fetchedAt)}${data.source === "jupiter" ? " · via Jupiter" : ""}`
-                          : "pending"}
+                    {step === "queued" ? (
+                      "waiting…"
+                    ) : step === "balances" ? (
+                      "syncing…"
+                    ) : data.error ? (
+                      <span className="neg">sync failed{data.fetchedAt ? ` · data from ${timeAgo(data.fetchedAt)}` : ""}</span>
+                    ) : data.fetchedAt ? (
+                      `synced ${timeAgo(data.fetchedAt)}`
+                    ) : (
+                      "not synced"
+                    )}
+                    {p.activeId === ALL && p.portfolios.length > 1 && ` · ${p.portfolios.find((x) => x.id === portfolioOf(w, p.portfolios))?.name}`}
                   </span>
                 </span>
-                <Sparkline values={sparkFor(w.id)} />
+                <Sparkline values={sparkFor([w.id])} />
                 <span className="walletValue">
                   <Private>{fmtUsd(data.total || 0)}</Private>
                   <span className="muted tiny">{w.hidden ? "excluded" : total ? fmtPct(((data.total || 0) / total) * 100, { sign: false, dp: 1 }) : ""}</span>
@@ -396,19 +409,28 @@ function WalletList({ view, patchView, sparkFor }) {
                 <button type="button" className="ghost tiny" title="Rename" onClick={() => setEditing(w.id)}>✎</button>
                 <button type="button" className="ghost tiny" title="Copy address" onClick={() => copy(w.address)}>⧉</button>
                 <a className="ghost tiny" href={explorer} target="_blank" rel="noreferrer" title="Open in explorer">↗</a>
-                <button type="button" className="ghost tiny" title="Refresh" onClick={() => p.refreshWallet(w)}>↻</button>
-                <button type="button" className="ghost tiny" title={w.hidden ? "Include in total" : "Exclude from total"} onClick={() => p.updateWallet(w.id, { hidden: !w.hidden })}>
+                <button type="button" className="ghost tiny" title="Refresh" disabled={sync.running} onClick={() => syncWallets([w.id])}>↻</button>
+                <button type="button" className="ghost tiny" title={w.hidden ? "Include in total" : "Exclude from total"} onClick={() => updateWallet(w.id, { hidden: !w.hidden })}>
                   {w.hidden ? "◌" : "◉"}
                 </button>
-                <button type="button" className="ghost tiny" title="Move up" disabled={i === 0} onClick={() => p.moveWallet(w.id, -1)}>▲</button>
-                <button type="button" className="ghost tiny" title="Move down" disabled={i === p.wallets.length - 1} onClick={() => p.moveWallet(w.id, 1)}>▼</button>
+                <button type="button" className="ghost tiny" title="Move up" disabled={i === 0} onClick={() => moveWallet(w.id, -1, shownIds)}>▲</button>
+                <button type="button" className="ghost tiny" title="Move down" disabled={i === p.wallets.length - 1} onClick={() => moveWallet(w.id, 1, shownIds)}>▼</button>
+                {p.portfolios.length > 1 && (
+                  <select className="input moveTo" value={portfolioOf(w, p.portfolios)} onChange={(e) => updateWallet(w.id, { portfolioId: e.target.value })} title="Move to portfolio" aria-label={`Portfolio for ${w.label}`}>
+                    {p.portfolios.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="button"
                   className="ghost tiny danger"
                   title="Remove"
                   onClick={() => {
                     if (window.confirm(`Remove ${w.label}?`)) {
-                      p.removeWallet(w.id);
+                      removeWallet(w.id);
                       if (isSel) patchView({ walletId: "" });
                     }
                   }}
@@ -416,7 +438,7 @@ function WalletList({ view, patchView, sparkFor }) {
                   ✕
                 </button>
               </div>
-              {data.error && !p.refreshing.has(w.id) && <div className="neg tiny warnLine">{data.error}</div>}
+              {data.error && !step && <div className="neg tiny warnLine">{data.error}</div>}
               {data.warnings?.length > 0 && <div className="muted tiny warnLine">Some chains failed: {data.warnings.join(", ")}</div>}
             </li>
           );
@@ -498,10 +520,10 @@ function EventRow({ e, priceOf, showWallet }) {
 
 function ActivityCard({ wallet, events, tab, setTab, active }) {
   const p = usePortfolio();
+  const sync = useSyncStatus();
   const [limit, setLimit] = useState(20);
   const targets = wallet ? [wallet] : p.wallets.filter((w) => !w.hidden);
-  const syncing = targets.some((w) => !p.events[w.id]?.syncedAt);
-  const errors = targets.map((w) => p.events[w.id]?.error && `${w.label}: ${p.events[w.id].error}`).filter(Boolean);
+  const syncing = sync.running;
   const labelOf = Object.fromEntries(p.wallets.map((w) => [w.id, w.label]));
   const trades = events.filter(isTrade);
   const shown = tab === "trades" ? trades : events;
@@ -527,7 +549,7 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
   const loadOlder = async () => {
     setLoadingOlder(true);
     try {
-      await Promise.all(pageable.map((w) => p.loadOlderEvents(w)));
+      await Promise.all(pageable.map((w) => loadOlderEvents(w)));
       setLimit((n) => n + 100);
     } finally {
       setLoadingOlder(false);
@@ -538,7 +560,7 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
     "Portfolio",
     [
       ...FEED_TABS.map((t) => ({ id: `feed-${t.value}`, keys: [t.combo], label: `Show recent ${t.label.toLowerCase()}`, run: () => setTab(t.value) })),
-      { id: "older", keys: ["o"], label: "Load older transactions", run: () => pageable.length && !loadingOlder && loadOlder() },
+      { id: "older", keys: ["o"], label: "Load older transactions", run: () => pageable.length && !loadingOlder && !syncing && loadOlder() },
     ],
     { enabled: active }
   );
@@ -547,7 +569,6 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
     <Card
       title="Recent"
       actions={
-        <>
           <Segmented
             size="sm"
             value={tab}
@@ -557,13 +578,8 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
             }}
             options={FEED_TABS.map((t) => ({ ...t, label: `${t.label} ${t.value === "trades" ? trades.length : events.length}` }))}
           />
-          <button className="ghost" title="Sync now" onClick={() => targets.forEach((w) => p.syncEvents(w, { force: true }))}>
-            ↻
-          </button>
-        </>
       }
     >
-      {errors.length > 0 && <p className="warn tiny">{errors.join(" · ")}</p>}
       {tab === "trades" && (trades.length > 0 || tradeStats.failed > 0) && (
         <div className="historyStats">
           <span>
@@ -612,7 +628,7 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
       <div className="syncInfo muted tiny">
         {targets.map((w) => {
           const st = p.events[w.id];
-          if (!st?.syncedAt) return <div key={w.id}>{w.label}: syncing…</div>;
+          if (!st?.syncedAt) return <div key={w.id}>{w.label}: {syncing ? "loading transactions…" : "transactions not loaded yet"}</div>;
           const count = st.events?.length || 0;
           const oldest = st.events?.at(-1)?.time;
           return (

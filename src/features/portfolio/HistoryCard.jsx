@@ -17,12 +17,12 @@ const describe = (e) => {
   return `${KINDS[e.kind]?.label || e.kind}${legs ? ` · ${legs}` : ""}`;
 };
 
-export default function HistoryCard({ history, events, priceOf, mode, setMode, range, setRange, walletId, walletLabel, total, ready = true, syncing = false, syncErrors = [] }) {
+export default function HistoryCard({ history, events, priceOf, mode, setMode, range, setRange, walletIds, walletLabel, total, ready = true, syncing = false, syncErrors = [] }) {
   const series = useMemo(() => {
     const now = Date.now();
     const start = now - (RANGES[range] ?? Infinity);
     if (mode === "tracked") {
-      const s = seriesFor(history, { range, walletId, now });
+      const s = seriesFor(history, { range, walletIds, now });
       if (s.length) s.push({ x: now, y: total });
       return s;
     }
@@ -39,7 +39,7 @@ export default function HistoryCard({ history, events, priceOf, mode, setMode, r
     const before = pts.filter((p) => p.x < from).at(-1);
     const startY = before ? before.y : inRange[0]?.y;
     return startY == null ? [] : [{ x: from, y: startY }, ...inRange];
-  }, [mode, history, range, walletId, total, events, priceOf, ready]);
+  }, [mode, history, range, walletIds.join(), total, events, priceOf, ready]);
 
   const stats = seriesStats(series);
   const spanDays = series.length > 1 ? (series[series.length - 1].x - series[0].x) / 864e5 : 0;

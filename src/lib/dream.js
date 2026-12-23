@@ -3,19 +3,21 @@
 //
 // Model. Each trade aims for a take-profit at +a (price move) with a stop at
 // −b. For a price with no drift, the chance of touching +a before −b is
-// b / (a + b); a trader's skill is an `edge` added to that win rate. A win
-// multiplies equity by (1 + W), a loss by (1 − Lo), where both include
-// leverage and fees. A loss at or beyond the liquidation distance wipes the
-// account. The chance of reaching the target within N trades is computed
-// exactly by dynamic programming over (trades, wins).
+// b / (a + b); a trader's skill raises that win rate (see skilledWinRate). A
+// win multiplies the balance by (1 + W), a loss by (1 − Lo), where both include
+// leverage, costs and how much of the balance goes into each trade. A loss at
+// or beyond the liquidation distance costs the whole stake. The chance of
+// reaching the target within N trades is computed exactly by dynamic
+// programming over (trades, wins).
 //
 // Fact behind the numbers: with zero edge, no strategy can reach a multiple M
 // with probability above 1/M (a fair game can't be beaten by bet sizing).
 import { clamp, num } from "./math";
 
 export const LEVERAGES = [2, 3, 5, 10, 20, 50, 100];
-export const RISK_REWARDS = [1, 2, 3];
+export const RISK_REWARDS = [1, 2, 3, 5];
 export const MAX_TRADES = 1000;
+export const MAX_ATTEMPTS = 20;
 
 /**
  * Win rate with skill. `edge` is percentage points added at coin-flip odds,
@@ -175,26 +177,22 @@ function winCounts(trades) {
   return out;
 }
 
+/** Cost of one trade as a share of the money put into it: fees, plus funding while a leveraged trade is open. */
+const tradeCost = ({ L, feePct, fundingPct = 0, daysPerTrade = 0 }) =>
+  (num(feePct) / 100) * L + (L > 1 ? (num(fundingPct) / 100) * daysPerTrade * 24 * L : 0);
+
 /**
- * One plan: leverage L, risk:reward rr, sized so `k` winning trades reach
- * the target. Returns its trade recipe and odds.
+ * Odds of a fixed trade recipe reaching `multiple` within `trades` trades.
+ * Separate from sizing so the same plan can be re-scored for milestones or a
+ * different edge.
  */
-export function planFor({ L, rr, k, multiple, trades, edge, feePct, mmrPct = 0.5, vol = 0, daysPerTrade = 0 }) {
-  const fee = (num(feePct) / 100) * L; // round-trip fee as a share of equity
-  const W = Math.pow(multiple, 1 / k) - 1; // equity gain per win, after fees
-  const a = (W + fee) / L; // price move needed per win
-  const liqDist = L > 1 ? Math.max(0.001, 1 / L - num(mmrPct) / 100) : 0.95;
-  let b = a / rr;
-  const liquidationStop = b >= liqDist;
-  if (liquidationStop) b = liqDist;
-  const Lo = liquidationStop && L > 1 ? 1 : Math.min(0.99, L * b + fee);
-  const p0 = skilledWinRate(b / (a + b), edge);
+export function oddsFor(r, { multiple, trades, edge = 0, vol = 0, daysPerTrade = 0 }) {
+  const p0 = skilledWinRate(r.b / (r.a + r.b), edge);
   // Trades that neither hit target nor stop in their window time out ~flat
   // and use up the budget: weight the outcome by how many trades resolve.
-  const { pExit, pWinGivenExit: pWin } = timedOutcome(a, b, p0, vol, daysPerTrade);
-  const dp = reachProbability({ W, Lo, pWin, trades, multiple });
-  let reach = dp.reach;
-  let bust = dp.bust;
+  const { pExit, pWinGivenExit: pWin } = timedOutcome(r.a, r.b, p0, vol, daysPerTrade);
+  const dp = reachProbability({ W: r.W, Lo: r.Lo, pWin, trades, multiple });
+  let { reach, bust } = dp;
   if (pExit < 1) {
     const pmf = binomialPmf(dp.reachAt.length - 1, pExit);
     reach = 0;
@@ -204,16 +202,41 @@ export function planFor({ L, rr, k, multiple, trades, edge, feePct, mmrPct = 0.5
       bust += pmf[i] * dp.bustAt[i];
     }
   }
-  return { L, rr, k, W, a, b, Lo, pWin, pExit, liquidationStop, liqDist, reach, bust, alive: Math.max(0, 1 - reach - bust) };
+  return { pWin, pExit, reach, bust, alive: Math.max(0, 1 - reach - bust) };
 }
 
-/** Best plan (highest odds) for a leverage level across risk:rewards and win counts. */
-export function bestPlan({ L, multiple, trades, edge, feePct, vol = 0, daysPerTrade = 0 }) {
+/**
+ * One plan: leverage L, risk:reward rr, sized so `k` winning trades reach
+ * the target, putting `stake`% of the balance into each trade. A liquidation
+ * costs the stake, so only an all-in plan can be wiped out by one.
+ */
+export function planFor({ L, rr, k, multiple, trades, edge, feePct, fundingPct = 0, stake = 100, mmrPct = 0.5, vol = 0, daysPerTrade = 0 }) {
+  const f = clamp(num(stake) / 100, 0.01, 1);
+  const cost = tradeCost({ L, feePct, fundingPct, daysPerTrade });
+  const W = Math.pow(multiple, 1 / k) - 1; // balance gain per win, after costs
+  const a = (W / f + cost) / L; // price move needed per win
+  const liqDist = L > 1 ? Math.max(0.001, 1 / L - num(mmrPct) / 100) : 0.95;
+  const liquidationStop = a / rr >= liqDist;
+  const b = liquidationStop ? liqDist : a / rr;
+  const Lo = f * (liquidationStop && L > 1 ? 1 : Math.min(1, L * b + cost));
+  const recipe = { L, rr, k, W, a, b, Lo, stake: f, liquidationStop, liqDist };
+  return { ...recipe, ...oddsFor(recipe, { multiple, trades, edge, vol, daysPerTrade }) };
+}
+
+/**
+ * Best plan for a leverage level: highest odds among those whose bust risk is
+ * within `maxBust`. With `attempts` > 1 the money and trades are split into
+ * that many independent tries, and one success is enough.
+ */
+export function bestPlan({ L, rrs = RISK_REWARDS, attempts = 1, maxBust = 1, ...ctx }) {
   let best = null;
-  for (const rr of RISK_REWARDS) {
-    for (const k of winCounts(trades)) {
-      const plan = planFor({ L, rr, k, multiple, trades, edge, feePct, vol, daysPerTrade });
-      if (!best || plan.reach > best.reach) best = plan;
+  for (const rr of rrs) {
+    for (const k of winCounts(ctx.trades)) {
+      const p = planFor({ L, rr, k, ...ctx });
+      const plan = { ...p, reachOnce: p.reach, reach: 1 - Math.pow(1 - p.reach, attempts), bust: Math.pow(p.bust, attempts) };
+      // 1 − (1 − p)^n loses tiny p to rounding; n·p is exact there.
+      if (p.reach < 1e-9) plan.reach = p.reach * attempts;
+      if (plan.bust <= maxBust + 1e-12 && (!best || plan.reach > best.reach)) best = plan;
     }
   }
   return best;
@@ -228,26 +251,104 @@ export function realism(a, { days, trades, dailyVolPct }) {
   return { daysPerTrade: t, typical, sigmas, label };
 }
 
-/** Everything the tab shows. */
-export function dreamPlans({ start, target, days, trades, edge = 0, feePct = 0.1, dailyVolPct = 4 }) {
-  const req = requiredReturns({ start, target, trades, days });
-  const n = clamp(Math.floor(num(trades)) || 1, 1, MAX_TRADES);
-  const daysPerTrade = Math.max(1 / 24, num(days) / n);
-  const base = { multiple: req.multiple, trades: n, edge, feePct, vol: num(dailyVolPct) / 100, daysPerTrade };
-  const ctx = { days, trades: n, dailyVolPct };
-  const decorate = (p) => ({ ...p, realism: realism(p.a, ctx) });
-  const spot = RISK_REWARDS.map((rr) => {
-    let best = null;
-    for (const k of winCounts(n)) {
-      const plan = planFor({ ...base, L: 1, rr, k });
-      if (!best || plan.reach > best.reach) best = plan;
-    }
-    return decorate(best);
-  });
-  const leverage = LEVERAGES.map((L) => decorate(bestPlan({ ...base, L })));
-  // The "perfect streak": every trade must win, sized for exactly n wins.
-  const streak = decorate(planFor({ ...base, L: 1, rr: 1, k: n }));
-  return { req, spot, leverage, streak };
+/** The per-attempt setup every plan is scored with. */
+export function planContext({ start, target, days, trades, edge = 0, feePct = 0.1, fundingPct = 0, dailyVolPct = 4, stake = 100, attempts = 1 }) {
+  const total = clamp(Math.floor(num(trades)) || 1, 1, MAX_TRADES);
+  const n = clamp(Math.floor(num(attempts)) || 1, 1, Math.min(MAX_ATTEMPTS, total));
+  return {
+    attempts: n,
+    startEach: num(start) / n,
+    multiple: (num(target) / num(start)) * n,
+    trades: Math.max(1, Math.floor(total / n)),
+    daysPerTrade: Math.max(1 / 24, num(days) / total),
+    vol: num(dailyVolPct) / 100,
+    edge: num(edge),
+    feePct,
+    fundingPct,
+    stake,
+  };
+}
+
+/** Spot plans per risk:reward, and the best plan per leverage up to `maxLeverage`. */
+export function dreamPlans(inputs) {
+  const { maxLeverage = 100, maxBustPct = 100 } = inputs;
+  const req = requiredReturns(inputs);
+  const { startEach, ...ctx } = planContext(inputs);
+  const maxBust = num(maxBustPct) / 100;
+  const decorate = (p, mode) => p && { ...p, mode, realism: realism(p.a, { days: ctx.daysPerTrade, trades: 1, dailyVolPct: inputs.dailyVolPct ?? 4 }) };
+  const levels = LEVERAGES.filter((L) => L <= num(maxLeverage));
+  const spot = RISK_REWARDS.map((rr) => decorate(bestPlan({ L: 1, rrs: [rr], maxBust, ...ctx }), "spot")).filter(Boolean);
+  const leverage = levels.map((L) => decorate(bestPlan({ L, maxBust, ...ctx }), "leverage")).filter(Boolean);
+  // The "perfect streak": every trade must win, sized for exactly that many wins.
+  const streak = planFor({ L: 1, rr: 1, k: ctx.trades, ...ctx });
+  return { req, ctx: { ...ctx, startEach }, spot, leverage, streak, hidden: RISK_REWARDS.length + levels.length - spot.length - leverage.length };
+}
+
+/* ----------------------------------------------------- one plan, in depth */
+
+const combined = (p, attempts) => (p < 1e-9 ? p * attempts : 1 - Math.pow(1 - p, attempts));
+
+/** Chance the same plan at least touches smaller amounts on the way: [{ value, reach }]. */
+export function milestones(plan, ctx, target) {
+  const goal = num(target);
+  const values = [];
+  for (let v = Math.pow(10, Math.floor(Math.log10(ctx.startEach)) + 1); v < goal * 0.999; v *= 10) if (v > ctx.startEach * 1.5) values.push(v);
+  return [2 * ctx.startEach, ...values.filter((v) => v > 2.5 * ctx.startEach), goal].map((value) => ({
+    value,
+    reach: combined(oddsFor(plan, { ...ctx, multiple: value / ctx.startEach }).reach, ctx.attempts),
+  }));
+}
+
+/** Odds of this plan for a range of edges: [{ x: edge, y: odds }]. */
+export const edgeCurve = (plan, ctx, max = 20) =>
+  Array.from({ length: max + 1 }, (_, edge) => ({ x: edge, y: combined(oddsFor(plan, { ...ctx, edge }).reach, ctx.attempts) }));
+
+/** Smallest edge that gives this plan at least `odds`, or null if 30 points isn't enough. */
+export function edgeNeeded(plan, ctx, odds) {
+  const at = (edge) => combined(oddsFor(plan, { ...ctx, edge }).reach, ctx.attempts);
+  if (at(30) < odds) return null;
+  let lo = -20;
+  let hi = 30;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid) >= odds) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/** Play one attempt at random. Returns { path: [{ x: trade, y: balance }], result: "reach" | "bust" | "alive" }. */
+export function playOnce(plan, ctx, random = Math.random) {
+  const goal = ctx.startEach * ctx.multiple;
+  let y = ctx.startEach;
+  const path = [{ x: 0, y }];
+  for (let x = 1; x <= ctx.trades; x++) {
+    if (random() < plan.pExit) y *= random() < plan.pWin ? 1 + plan.W : 1 - plan.Lo;
+    path.push({ x, y });
+    if (y >= goal * (1 - 1e-9)) return { path, result: "reach" };
+    if (y <= ctx.startEach * 0.05) return { path, result: "bust" };
+  }
+  return { path, result: "alive" };
+}
+
+/** Play the plan many times: outcome counts and the best and middle runs. */
+export function playMany(plan, ctx, runs = 1000, random = Math.random) {
+  const all = Array.from({ length: runs }, () => playOnce(plan, ctx, random));
+  const peak = (r) => r.path.reduce((m, p) => Math.max(m, p.y), 0);
+  const ranked = all.map((r) => ({ ...r, peak: peak(r) })).sort((a, b) => b.peak - a.peak);
+  const count = (k) => all.filter((r) => r.result === k).length;
+  return { runs, reach: count("reach"), bust: count("bust"), alive: count("alive"), best: ranked[0], typical: ranked[Math.floor(runs / 2)] };
+}
+
+/** Months to grow `start` to `target` adding `monthly` at `annualPct` a year (null past 100 years). */
+export function monthsToTarget({ start, target, monthly, annualPct }) {
+  const r = Math.pow(1 + num(annualPct) / 100, 1 / 12) - 1;
+  let v = num(start);
+  for (let m = 0; m <= 1200; m++) {
+    if (v >= num(target)) return m;
+    v = v * (1 + r) + num(monthly);
+  }
+  return null;
 }
 
 /** "1 in N" text for a probability. */

@@ -16,7 +16,9 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 
 **Portfolio**
 - Multiple wallets on **Solana**, EVM chains (Ethereum, Base, Arbitrum, Optimism, BNB Chain, Polygon) and Bitcoin. The chain is detected from the address, and `.sol` names are resolved.
-- Solana balances update live over the RPC WebSocket (`accountSubscribe` + `logsSubscribe`), and major-asset prices stream from an exchange WebSocket
+- Several named portfolios to switch between (`P`), plus an "All" view; wallets can be moved between them
+- Wallets sync once when the page loads and again only when you press Refresh (`U`). A status line shows progress and what failed: all balances load in parallel, then one shared price round, with transactions alongside. SOL balances can optionally stay live over a WebSocket (Settings)
+- Major-asset prices stream from an exchange WebSocket
 - Balances are cached in IndexedDB, so the page renders straight away and refreshes in the background
 - Value history snapshots with 1D/1W/1M/3M/ALL charts, per wallet or in total
 - Allocation donut by asset, chain or wallet; a sortable and searchable holdings table; recent activity
@@ -24,7 +26,7 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 
 **Ideas**: live market read from the Fear & Greed index, CoinGecko (majors, total market, sector "niches") and Jupiter (trending Solana tokens with buy/sell flow, organic score and audit flags). Rule-based ideas (sentiment regime, bounce / breakout / overextended majors, sector rotation, clean Solana momentum vs. red-flag hype, and checks on your own portfolio) each explain their reasoning and open the plan in Spot or Leverage, or set a price alert in one click. Heuristics only, not financial advice.
 
-**$1M Dream**: enter a start amount, target, days and number of trades to see what it takes (return per trade and per day) and concrete spot and leverage plans: take-profit, stop, winning trades needed, and the exact odds of reaching the target within your trade budget. Odds account for your skill edge, fees, liquidation, and whether each trade's move is realistic for its time window given volatility. With no edge, no plan beats start ÷ target.
+**$1M Dream**: enter a start amount, target, days, number of trades and your edge to get spot and leverage plans with the exact odds of each. Risk profiles or detailed options set the stake per trade, separate tries, maximum bust risk, maximum leverage, fees, funding and volatility. Each plan opens into a recipe, odds of reaching milestones on the way, how much more skill would help, and a simulator. With no edge, no plan beats start ÷ target.
 
 **Tools**: risk-based position sizing (R:R, required leverage), DCA averaging, a trade journal with CSV export, and price alerts (in-app and browser notifications).
 
@@ -34,7 +36,7 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 
 | Data | Source |
 | --- | --- |
-| Solana balances | Your RPC (default: publicnode). Falls back to Jupiter holdings when the RPC blocks token queries |
+| Solana balances | Your own RPC if set in Settings, otherwise Jupiter holdings (free public RPCs refuse token queries) |
 | Solana prices / token info | Jupiter Price V3 + Tokens V2 (keyless by default, optional API key in Settings) |
 | Live ticks | Coinbase WebSocket, then OKX, then polling Jupiter/CoinGecko |
 | EVM | publicnode JSON-RPC + CoinGecko |

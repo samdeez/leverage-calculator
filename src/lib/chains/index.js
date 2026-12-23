@@ -1,6 +1,6 @@
-import { EVM_CHAINS, fetchEvmWallet } from "./evm";
-import { fetchBitcoinWallet } from "./bitcoin";
-import { fetchSolanaWallet, resolveSolDomain } from "./solana";
+import { EVM_CHAINS, fetchEvmRows } from "./evm";
+import { fetchBitcoinRows } from "./bitcoin";
+import { fetchSolanaRows, resolveSolDomain } from "./solana";
 
 export const CHAIN_FAMILIES = {
   solana: { label: "Solana", short: "SOL", color: "#9a7cd8", explorer: "https://solscan.io/account/" },
@@ -38,14 +38,18 @@ export async function resolveAddress(input, family) {
   return a;
 }
 
-export async function fetchWallet(wallet) {
+/**
+ * A wallet's amounts, without prices: { rows, lamports?, source?, warnings? }.
+ * Prices are fetched once for all wallets by the sync engine.
+ */
+export async function fetchBalances(wallet) {
   switch (wallet.family) {
     case "solana":
-      return fetchSolanaWallet(wallet.address);
+      return fetchSolanaRows(wallet.address);
     case "evm":
-      return fetchEvmWallet(wallet.address, wallet.chains);
+      return fetchEvmRows(wallet.address, wallet.chains);
     case "bitcoin":
-      return fetchBitcoinWallet(wallet.address);
+      return fetchBitcoinRows(wallet.address);
     default:
       throw new Error(`Unsupported chain ${wallet.family}`);
   }

@@ -21,23 +21,54 @@ export async function getJson(url, { timeout = 12000, headers, method = "GET", b
 }
 
 /**
- * Serialises calls so that consecutive starts are at least `gap()` ms apart.
- * Keeps keyless public APIs inside their rate limits.
+ * Sliding-window limiter: at most `max()` starts in any `windowMs`. Bursts go
+ * out immediately and only the overflow waits, which matches how gateways
+ * count requests and is far quicker than spacing every call evenly.
  */
-export function rateLimiter(gap) {
-  let last = 0;
+export function windowLimiter(max, windowMs) {
+  const starts = [];
   let chain = Promise.resolve();
   return (fn) => {
-    const run = chain.then(async () => {
-      const wait = Math.max(0, last + gap() - Date.now());
-      if (wait) await new Promise((r) => setTimeout(r, wait));
-      last = Date.now();
-      return fn();
+    const slot = chain.then(async () => {
+      for (;;) {
+        const now = Date.now();
+        while (starts.length && now - starts[0] >= windowMs) starts.shift();
+        if (starts.length < max()) break;
+        await sleep(starts[0] + windowMs - now + 5);
+      }
+      starts.push(Date.now());
     });
-    chain = run.catch(() => {});
-    return run;
+    chain = slot;
+    return slot.then(fn);
   };
 }
+
+/** Run `fn` over `items` with at most `size` in flight. Never rejects. */
+export async function pool(items, size, fn) {
+  const queue = [...items];
+  const worker = async () => {
+    while (queue.length) {
+      const item = queue.shift();
+      try {
+        await fn(item);
+      } catch {
+        /* each task reports its own failure */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, worker));
+}
+
+/** Reject if `promise` takes longer than `ms`, so no step can hang a sync. */
+export function withDeadline(promise, ms, label = "Request") {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} took longer than ${Math.round(ms / 1000)}s`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Retry a request on HTTP 429 / network errors with exponential backoff. */
 export async function withRetry(fn, { tries = 3, base = 2500 } = {}) {
@@ -47,7 +78,7 @@ export async function withRetry(fn, { tries = 3, base = 2500 } = {}) {
     } catch (err) {
       const retryable = err.status === 429 || err.status >= 500 || err.name === "AbortError" || err instanceof TypeError;
       if (!retryable || i >= tries - 1) throw err;
-      await new Promise((r) => setTimeout(r, base * 2 ** i));
+      await sleep(base * 2 ** i);
     }
   }
 }

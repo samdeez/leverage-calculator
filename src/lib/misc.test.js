@@ -61,7 +61,7 @@ describe("history", () => {
     const now = 10 * 864e5;
     const h = [{ t: 0, total: 100 }, { t: now - 1000, total: 150, wallets: { a: 50 } }];
     expect(seriesFor(h, { range: "1D", now })).toHaveLength(1);
-    expect(seriesFor(h, { range: "ALL", walletId: "a", now })).toEqual([{ x: now - 1000, y: 50 }]);
+    expect(seriesFor(h, { range: "ALL", walletIds: ["a"], now })).toEqual([{ x: now - 1000, y: 50 }]);
     expect(seriesStats(seriesFor(h, { now })).changePct).toBe(50);
   });
 });

@@ -29,12 +29,12 @@ export const RANGES = {
   ALL: Infinity,
 };
 
-export function seriesFor(history, { range = "ALL", walletId = null, now = Date.now() } = {}) {
+/** Tracked value over time, summed over `walletIds` (the stored total when omitted). */
+export function seriesFor(history, { range = "ALL", walletIds = null, now = Date.now() } = {}) {
   const span = RANGES[range] ?? Infinity;
   return history
-    .filter((s) => now - s.t <= span)
-    .map((s) => ({ x: s.t, y: walletId ? s.wallets?.[walletId] ?? null : s.total }))
-    .filter((p) => p.y != null);
+    .filter((s) => now - s.t <= span && (!walletIds || walletIds.some((id) => s.wallets?.[id] != null)))
+    .map((s) => ({ x: s.t, y: walletIds ? walletIds.reduce((sum, id) => sum + (s.wallets[id] || 0), 0) : s.total }));
 }
 
 export function seriesStats(series) {

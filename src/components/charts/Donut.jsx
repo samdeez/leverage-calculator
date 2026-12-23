@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useSettings } from "../../lib/settingsStore";
 
 // Categorical slots (dark-mode steps), assigned in fixed order; the tail folds into "Other".
 export const CATEGORICAL = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9"];
@@ -16,6 +17,7 @@ export function toSlices(items, max = CATEGORICAL.length) {
 /** Interactive donut + legend. Hover a slice or legend row to focus it. */
 export default function Donut({ items, size = 150, format = (v) => v, centerLabel, onSelect }) {
   const [active, setActive] = useState(null);
+  const { privacy } = useSettings();
   const total = items.reduce((s, i) => s + i.value, 0);
   const r = size / 2 - 8;
   const c = 2 * Math.PI * r;
@@ -56,7 +58,7 @@ export default function Donut({ items, size = 150, format = (v) => v, centerLabe
               return el;
             })}
         </g>
-        <text x="50%" y="47%" textAnchor="middle" className="donutValue">
+        <text x="50%" y="47%" textAnchor="middle" className={`donutValue ${privacy && !focus ? "private" : ""}`}>
           {focus ? `${((focus.value / total) * 100).toFixed(1)}%` : centerLabel}
         </text>
         <text x="50%" y="60%" textAnchor="middle" className="donutSub">

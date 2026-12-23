@@ -1,7 +1,7 @@
 // Solana: balances over JSON-RPC, live updates over the RPC WebSocket.
 import { getJson } from "../http";
-import { getSettings, solanaWsUrl } from "../settingsStore";
-import { SOL_MINT, jupHoldings, jupPrices, jupTokenMeta } from "../jupiter";
+import { DEFAULT_SETTINGS, getSettings, solanaWsUrl } from "../settingsStore";
+import { SOL_MINT, jupHoldings } from "../jupiter";
 
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -10,6 +10,7 @@ let rpcId = 0;
 export async function solRpc(method, params) {
   const res = await getJson(getSettings().solanaRpc, {
     method: "POST",
+    timeout: 8000,
     body: { jsonrpc: "2.0", id: ++rpcId, method, params },
   });
   if (res.error) throw new Error(res.error.message || "RPC error");
@@ -34,69 +35,44 @@ async function rpcTokenBalances(address) {
   return tokens;
 }
 
-/**
- * Raw balances: { lamports, tokens: { [mint]: uiAmount }, source }.
- * Token accounts come from the RPC when it allows it; free public RPCs block
- * getTokenAccountsByOwner, so we fall back to Jupiter's holdings endpoint.
- */
 const blockedUntil = new Map(); // rpc url -> time until we retry token queries on it
 
+/**
+ * Raw balances: { lamports, tokens: { [mint]: uiAmount }, source }.
+ * A custom RPC is asked first: it answers in one parallel round with no shared
+ * limit. The free default RPC refuses token queries, so it isn't even tried;
+ * Jupiter's holdings endpoint returns SOL and tokens in a single call.
+ */
 export async function fetchSolanaBalances(address) {
   const url = getSettings().solanaRpc;
-  const skipRpc = (blockedUntil.get(url) || 0) > Date.now();
-  const [bal, tokens] = await Promise.allSettled([
-    solRpc("getBalance", [address, { commitment: "confirmed" }]),
-    skipRpc ? Promise.reject(new Error("skipped")) : rpcTokenBalances(address),
-  ]);
-  if (tokens.status === "rejected" && !skipRpc) blockedUntil.set(url, Date.now() + 10 * 60000);
-  if (bal.status === "fulfilled" && tokens.status === "fulfilled") {
-    return { lamports: bal.value?.value ?? 0, tokens: tokens.value, source: "rpc" };
+  if (url !== DEFAULT_SETTINGS.solanaRpc && !((blockedUntil.get(url) || 0) > Date.now())) {
+    try {
+      const [bal, tokens] = await Promise.all([solRpc("getBalance", [address, { commitment: "confirmed" }]), rpcTokenBalances(address)]);
+      return { lamports: bal?.value ?? 0, tokens, source: "rpc" };
+    } catch {
+      blockedUntil.set(url, Date.now() + 10 * 60000);
+    }
   }
-  const jup = await jupHoldings(address);
-  return {
-    lamports: bal.status === "fulfilled" ? bal.value?.value ?? jup.lamports : jup.lamports,
-    tokens: jup.tokens,
-    source: "jupiter",
-  };
+  return { ...(await jupHoldings(address)), source: "jupiter" };
 }
 
-/** Full Solana wallet → normalized holdings with prices & metadata. */
-export async function fetchSolanaWallet(address) {
+/** A Solana wallet's amounts as unpriced rows. */
+export async function fetchSolanaRows(address) {
   const { lamports, tokens, source } = await fetchSolanaBalances(address);
   const amounts = { ...tokens, [SOL_MINT]: (tokens[SOL_MINT] || 0) + lamports / 1e9 };
-  const mints = Object.keys(amounts);
-  const [prices, meta] = await Promise.all([
-    jupPrices(mints).catch(() => ({})),
-    jupTokenMeta(mints).catch(() => ({})),
-  ]);
-  const holdings = mints.map((mint) => {
-    const p = prices[mint];
-    const m = meta[mint] || {};
-    const isSol = mint === SOL_MINT;
-    const price = p?.usdPrice ?? 0;
-    return {
-      id: `solana:${mint}`,
-      chain: "solana",
-      assetId: mint,
-      symbol: isSol ? "SOL" : m.symbol || mint.slice(0, 4),
-      name: isSol ? "Solana" : m.name || "Unknown token",
-      icon: m.icon,
-      verified: isSol || !!m.verified,
-      priced: !!p,
-      amount: amounts[mint],
-      price,
-      value: amounts[mint] * price,
-      change24h: p?.priceChange24h ?? null,
-      liveSymbol: isSol ? "SOL" : undefined,
-    };
-  });
-  return { holdings, lamports, source };
+  const rows = Object.entries(amounts).map(([mint, amount]) => ({
+    id: `solana:${mint}`,
+    chain: "solana",
+    assetId: mint,
+    amount,
+    ...(mint === SOL_MINT ? { symbol: "SOL", name: "Solana", verified: true, liveSymbol: "SOL" } : {}),
+  }));
+  return { rows, lamports, source };
 }
 
 /**
- * One shared RPC WebSocket for all Solana wallets.
- * - accountSubscribe: SOL balance changes arrive instantly
- * - logsSubscribe (mentions): any transaction touching the wallet → token refresh
+ * One shared RPC WebSocket for all Solana wallets (opt-in, "Live SOL
+ * balances" in Settings). accountSubscribe pushes each new SOL balance.
  */
 class SolanaSocket {
   ws = null;
@@ -121,19 +97,10 @@ class SolanaSocket {
     return () => this.statusCb.delete(cb);
   }
 
-  watchWallet(address, { onLamports, onActivity }) {
-    const k1 = `acct:${address}`;
-    const k2 = `logs:${address}`;
-    this.add(k1, "accountSubscribe", [address, { commitment: "confirmed", encoding: "base64" }], (v) =>
-      onLamports(v?.value?.lamports ?? v?.lamports)
-    );
-    this.add(k2, "logsSubscribe", [{ mentions: [address] }, { commitment: "confirmed" }], (v) =>
-      onActivity(v?.value?.signature)
-    );
-    return () => {
-      this.remove(k1);
-      this.remove(k2);
-    };
+  watchWallet(address, onLamports) {
+    const key = `acct:${address}`;
+    this.add(key, "accountSubscribe", [address, { commitment: "confirmed", encoding: "base64" }], (v) => onLamports(v?.value?.lamports));
+    return () => this.remove(key);
   }
 
   add(key, method, params, cb) {

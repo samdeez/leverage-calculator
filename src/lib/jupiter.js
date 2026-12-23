@@ -1,6 +1,7 @@
-// Jupiter Price V3 + Tokens V2. Keyless use is limited to ~0.5 req/s, so every
-// request goes through a limiter and token metadata is cached in IndexedDB.
-import { chunk, getJson, rateLimiter, withRetry } from "./http";
+// Jupiter Price V3 + Tokens V2. Keyless use is limited to 5 requests per 10s
+// (10 with a free key), so every request goes through a sliding-window limiter
+// and token metadata is cached in IndexedDB.
+import { chunk, getJson, windowLimiter, withRetry } from "./http";
 import { idbGet, idbSet } from "./storage";
 import { getSettings } from "./settingsStore";
 
@@ -11,27 +12,54 @@ const headers = () => {
   const key = getSettings().jupiterKey;
   return key ? { "x-api-key": key } : undefined;
 };
-const limiter = rateLimiter(() => (getSettings().jupiterKey ? 1050 : 2100));
-// Every Jupiter call is spaced by the limiter and retried on 429.
+const limiter = windowLimiter(() => (getSettings().jupiterKey ? 10 : 5), 10300);
+// Every Jupiter call goes through the limiter and is retried on 429.
 const limit = (fn) => withRetry(() => limiter(fn));
 
-/** { [mint]: { usdPrice, priceChange24h, decimals } } */
-export async function jupPrices(mints) {
+// Tokens Jupiter has no market for (spam, dead memecoins). Wallets can hold
+// hundreds, so they're skipped for a few hours instead of using up the limit.
+const UNPRICED_KEY = "unpricedMints.v1";
+const UNPRICED_TTL = 6 * 3600e3;
+let unpriced = null;
+
+/**
+ * Prices for many mints: { [mint]: { usdPrice, priceChange24h, decimals } | null }.
+ * null means no reliable price; a missing key means that batch failed, so
+ * callers can keep the last known price. Mints are asked in the given order,
+ * 50 per request, and `onBatch(partial)` delivers each batch as it lands.
+ * Throws only when every batch failed.
+ */
+export async function jupPrices(mints, onBatch) {
+  unpriced ||= (await idbGet(UNPRICED_KEY, {})) || {};
+  const now = Date.now();
   const out = {};
-  const unique = [...new Set(mints)].filter(Boolean);
-  for (const group of chunk(unique, 50)) {
-    const res = await limit(() =>
-      getJson(`${BASE}/price/v3?ids=${group.join(",")}`, { headers: headers() })
-    );
-    Object.assign(out, res);
+  const ask = [];
+  for (const m of new Set(mints)) {
+    if (!m) continue;
+    if (now - (unpriced[m] || 0) < UNPRICED_TTL) out[m] = null;
+    else ask.push(m);
   }
+  if (onBatch && Object.keys(out).length) onBatch(out);
+  const groups = chunk(ask, 50);
+  const results = await Promise.allSettled(
+    groups.map(async (group) => {
+      const res = await limit(() => getJson(`${BASE}/price/v3?ids=${group.join(",")}`, { headers: headers() }));
+      const part = Object.fromEntries(group.map((m) => [m, res?.[m] ?? null]));
+      for (const m of group) if (!part[m]) unpriced[m] = now;
+      Object.assign(out, part);
+      onBatch?.(part);
+    })
+  );
+  if (groups.length) idbSet(UNPRICED_KEY, unpriced);
+  if (groups.length && results.every((r) => r.status === "rejected")) throw results[0].reason;
   return out;
 }
 
 let metaMem = null;
 const META_KEY = "tokenMeta.v1";
 
-async function loadMeta() {
+/** Metadata already cached, without any request. */
+export async function loadMeta() {
   if (!metaMem) metaMem = (await idbGet(META_KEY, {})) || {};
   return metaMem;
 }

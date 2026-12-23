@@ -100,7 +100,7 @@ a {
   box-shadow: none;
   color: var(--text);
 }
-.button-wrapper {
+.tabBar {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
@@ -751,6 +751,8 @@ select.input {
   flex-wrap: wrap;
 }
 .cardActions {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -988,13 +990,6 @@ select.input {
   align-items: flex-end;
   gap: 6px;
 }
-.statusLine {
-  display: flex;
-  gap: 12px;
-}
-.summaryActions button {
-  margin: 0 0 0 6px;
-}
 .grid2 {
   display: grid;
   grid-template-columns: 1fr;
@@ -1091,12 +1086,6 @@ select.input {
 }
 .walletList li.hiddenW {
   opacity: 0.55;
-}
-.walletList li.flash-up {
-  background: #2e8b5730;
-}
-.walletList li.flash-down {
-  background: #b2222230;
 }
 .walletMain {
   flex: 1;
@@ -1411,15 +1400,6 @@ select.input {
   .statGrid {
     grid-template-columns: 1fr;
   }
-  button.tab {
-    min-width: 0;
-    flex: 1;
-    padding: 5px 4px;
-    margin: 4px 3px;
-  }
-  button.tab .kbd {
-    display: none;
-  }
   .summaryMeta {
     align-items: flex-start;
   }
@@ -1638,7 +1618,7 @@ tr.clickable:hover {
 }
 .ideaGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
   gap: 12px;
 }
 .idea {
@@ -1785,18 +1765,448 @@ tr.clickable:hover {
   margin: 0 10px;
   transition: opacity 0.15s;
 }
-.dreamPlans.stale {
+.stale {
   opacity: 0.6;
 }
-.dreamTable tr.current {
-  background: #2f4f4f55;
+
+/* ---------------------------------------------- navigation: phone app bar */
+
+.tabIcon,
+.tabShort {
+  display: none;
 }
-.oddsCell {
+@media only screen and (max-width: 720px) {
+  .container-wrapper {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .kbd:not(.always),
+  .appFooter {
+    display: none;
+  }
+  .tabBar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    flex-wrap: nowrap;
+    justify-content: space-around;
+    padding: 4px max(4px, env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-right));
+    background: #202020f2;
+    border-top: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+  }
+  button.tab,
+  button.tab:hover:not(:disabled),
+  button.tab.active,
+  button.tab.active:hover:not(:disabled) {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 50px;
+    margin: 0;
+    padding: 5px 2px 4px;
+    flex-direction: column;
+    gap: 3px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: #9a9a9a;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  button.tab.active,
+  button.tab.active:hover:not(:disabled) {
+    color: #7fcfc5;
+    font-weight: 700;
+  }
+  .tabIcon {
+    display: block;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tabLabel {
+    display: none;
+  }
+  .tabShort {
+    display: block;
+  }
+  .toasts {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .ticker {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ticker > * {
+    flex-shrink: 0;
+  }
+  /* comfortable touch targets, and no zoom-on-focus on iOS */
+  .input {
+    font-size: 16px;
+    height: 36px;
+  }
+  .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .segmented button {
+    letter-spacing: 0;
+    padding: 6px 9px;
+  }
+  .insidecol {
+    margin: 8px 2px;
+  }
+  .chartRow,
+  .dreamPlans {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+/* -------------------------------------------------- portfolios and syncing */
+
+.portfolioBar {
   display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
 }
-.dreamTable .shareBar {
-  min-width: 90px;
+.portfolioChips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.portfolioTools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+button.portfolioChip {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-weight: 500;
+}
+button.portfolioChip small {
+  color: var(--muted);
+}
+button.portfolioChip:hover:not(:disabled) {
+  background: #ffffff10;
+}
+button.portfolioChip.active,
+button.portfolioChip.active:hover:not(:disabled) {
+  background: var(--brand);
+  border-color: var(--accent);
+  color: var(--text);
+}
+button.portfolioChip.active small {
+  color: var(--text-2);
+}
+button.portfolioChip.add {
+  border-style: dashed;
+  color: var(--muted);
+}
+.input.portfolioName {
+  flex-shrink: 0;
+  height: 32px;
+}
+.input.moveTo {
+  width: auto;
+  max-width: 110px;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.syncBox {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.syncLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.syncLine button {
+  margin: 0 0 0 auto;
+}
+.syncDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3cb371;
+  flex-shrink: 0;
+}
+.syncBox.failed .syncDot {
+  background: var(--warn);
+}
+.syncBox.running .syncDot {
+  background: none;
+  border: 2px solid var(--accent);
+  border-top-color: transparent;
+  width: 12px;
+  height: 12px;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.syncBar {
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: #ffffff10;
+  overflow: hidden;
+}
+.syncBar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.syncBox:not(.running) .syncBar i {
+  opacity: 0.35;
+}
+.syncBox details {
+  margin-top: 6px;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+.walletList li.syncing .walletValue {
+  opacity: 0.5;
+}
+
+/* ---------------------------------------------------------- $1M refinements */
+
+.fieldNote {
+  text-align: center;
+  margin: -2px 0 10px;
+}
+.chipBtn.on {
+  border-color: var(--accent) !important;
+}
+.profileRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 8px;
+}
+.moreOptions {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.moreOptions summary,
+.howItWorks summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.moreOptions[open] summary {
+  margin-bottom: 12px;
+}
+.bestOdds {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.bestOdds b {
+  font-size: 26px;
+  color: #3cb371;
+}
+.slowPath .outputLabel {
+  flex-wrap: wrap;
+}
+.slowPath .outputLabel .input {
+  width: 80px;
+  height: 26px;
+}
+.slowGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0 5px;
+}
+.slowGrid > div {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.planGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 10px;
+}
+button.planCard {
+  margin: 0;
+  padding: 10px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  text-align: left;
+  background: #ffffff05;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: none;
+  font-weight: 400;
+}
+button.planCard:hover:not(:disabled) {
+  background: #ffffff0d;
+}
+button.planCard.active,
+button.planCard.active:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #2f4f4f55;
+}
+.planTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+}
+.planTop .badge {
+  margin: 0;
+}
+.planTop .badge:last-child {
+  margin-left: auto;
+}
+.planOdds {
+  font-size: 22px;
+  font-weight: 700;
+}
+.planOdds small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.planFacts {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.recipe {
+  margin: 0 0 16px;
+  padding-left: 22px;
+  line-height: 1.7;
+  font-size: 15px;
+}
+.detailGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px 28px;
+}
+.detailGrid > div {
+  min-width: 0;
+}
+.detailGrid h4 {
+  margin-bottom: 8px;
+}
+.oddsBar {
+  display: grid;
+  grid-template-columns: 64px 1fr 72px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.oddsBar .shareBar {
+  height: 8px;
+  margin: 0;
+}
+.oddsBar b {
+  text-align: right;
+}
+.ladder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ladder .chip {
+  border-color: var(--line);
+}
+.simHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.simHead button {
+  margin: 0;
+}
+.simCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0;
+  font-size: 14px;
+}
+@media only screen and (min-width: 860px) {
+  .detailGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media only screen and (max-width: 520px) {
+  .slowGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.anchor {
+  scroll-margin-top: 10px;
+}
+
+.phoneOnly {
+  display: none;
+}
+@media only screen and (max-width: 520px) {
+  .phoneOnly {
+    display: inline;
+  }
+  /* amount moves under the symbol so value fits on screen */
+  .table.holdings th:nth-child(2),
+  .table.holdings td:nth-child(2),
+  .table.holdings th:nth-child(6),
+  .table.holdings td:nth-child(6) {
+    display: none;
+  }
+  .table td,
+  .table th {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+  .table.holdings {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .table.holdings .muted.tiny {
+    letter-spacing: 0;
+  }
 }

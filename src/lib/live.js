@@ -52,6 +52,7 @@ const PROVIDERS = {
 class LiveFeed {
   subs = new Map(); // symbol -> Set<cb>
   last = new Map(); // symbol -> tick
+  askedAt = new Map(); // symbol -> last poll time
   pending = new Set();
   statusListeners = new Set();
   status = "idle";
@@ -256,13 +257,18 @@ class LiveFeed {
     this.pollTimer = setInterval(() => {
       const stale = [...this.subs.keys()].filter((s) => {
         const t = this.last.get(s);
-        return !t || Date.now() - t.ts > 8000;
+        // Not on the current stream (e.g. BNB on Coinbase): once a minute is
+        // enough, and keeps CoinGecko's rate limit for the rest of the app.
+        const streamed = this.status === "live" && this.provider?.id(s);
+        const asked = this.askedAt.get(s) || 0;
+        return streamed || this.status !== "live" ? !t || Date.now() - Math.max(t.ts, asked) > (streamed ? 8000 : 20000) : Date.now() - asked > 60000;
       });
       if (stale.length) this.pollNow(stale);
     }, 5000);
   }
 
   async pollNow(symbols) {
+    for (const s of symbols) this.askedAt.set(s, Date.now());
     const withMint = symbols.filter((s) => ASSETS[s].mint);
     const rest = symbols.filter((s) => !ASSETS[s].mint);
     if (withMint.length) {

@@ -1,5 +1,5 @@
 // EVM chains: native + major stablecoin balances via public JSON-RPC (batched).
-import { getJson } from "../http";
+import { getJson, withRetry } from "../http";
 
 export const EVM_CHAINS = [
   {
@@ -65,14 +65,7 @@ async function chainBalances(chain, address) {
       params: [{ to: t.address, data: balanceOfData(address) }, "latest"],
     })),
   ];
-  const res = await fetch(chain.rpc, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(calls),
-  }).then((r) => {
-    if (!r.ok) throw new Error(`${chain.name} RPC ${r.status}`);
-    return r.json();
-  });
+  const res = await getJson(chain.rpc, { method: "POST", body: calls, timeout: 10000 });
   const byId = Object.fromEntries((Array.isArray(res) ? res : [res]).map((r) => [r.id, r.result]));
   return [
     { symbol: chain.symbol, name: chain.name === "Ethereum" ? "Ether" : `${chain.symbol} (${chain.name})`, cg: chain.cg, live: chain.live, assetId: "native", amount: hexToAmount(byId[0], 18) },
@@ -80,42 +73,38 @@ async function chainBalances(chain, address) {
   ];
 }
 
-let cgCache = { t: 0, ids: "", data: {} };
+/** CoinGecko prices for ids: { [id]: { usd, usd_24h_change } } */
 export async function coingeckoPrices(ids) {
-  const key = [...new Set(ids)].sort().join(",");
-  if (cgCache.ids === key && Date.now() - cgCache.t < 60000) return cgCache.data;
-  const data = await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${key}&vs_currencies=usd&include_24hr_change=true`);
-  cgCache = { t: Date.now(), ids: key, data };
-  return data;
+  const list = [...new Set(ids)].sort().join(",");
+  return withRetry(
+    () => getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${list}&vs_currencies=usd&include_24hr_change=true`),
+    { tries: 2 }
+  );
 }
 
-export async function fetchEvmWallet(address, chainKeys) {
+/** An EVM address's non-zero amounts across the chosen chains, unpriced. */
+export async function fetchEvmRows(address, chainKeys) {
   const chains = EVM_CHAINS.filter((c) => !chainKeys?.length || chainKeys.includes(c.key));
   const results = await Promise.allSettled(chains.map((c) => chainBalances(c, address)));
   const rows = [];
-  const errors = [];
+  const failed = [];
   results.forEach((r, i) => {
-    if (r.status === "fulfilled") rows.push(...r.value.filter((x) => x.amount > 0).map((x) => ({ ...x, chain: chains[i].key })));
-    else errors.push(r.reason?.message || chains[i].name);
+    if (r.status === "rejected") return failed.push(chains[i].name);
+    for (const x of r.value) {
+      if (!(x.amount > 0)) continue;
+      rows.push({
+        id: `${chains[i].key}:${x.assetId}`,
+        chain: chains[i].key,
+        assetId: x.assetId,
+        symbol: x.symbol,
+        name: x.name,
+        verified: true,
+        cg: x.cg,
+        liveSymbol: x.live,
+        amount: x.amount,
+      });
+    }
   });
-  if (errors.length === chains.length) throw new Error(errors[0] || "All EVM RPCs failed");
-  const prices = rows.length ? await coingeckoPrices(rows.map((r) => r.cg)).catch(() => ({})) : {};
-  const holdings = rows.map((r) => {
-    const p = prices[r.cg];
-    return {
-      id: `${r.chain}:${r.assetId}`,
-      chain: r.chain,
-      assetId: r.assetId,
-      symbol: r.symbol,
-      name: r.name,
-      verified: true,
-      priced: !!p,
-      amount: r.amount,
-      price: p?.usd ?? 0,
-      value: r.amount * (p?.usd ?? 0),
-      change24h: p?.usd_24h_change ?? null,
-      liveSymbol: r.live,
-    };
-  });
-  return { holdings, warnings: errors };
+  if (failed.length === chains.length) throw new Error("No EVM RPC reachable from this network");
+  return { rows, warnings: failed };
 }

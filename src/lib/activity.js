@@ -5,9 +5,9 @@
 // { id, time, chain, kind, ok, url, fee, feeKey,
 //   changes: [{ key, chain, assetId, symbol, amount, price }] }
 // `amount` is signed (+ received, − sent) and excludes network fees.
-import { getJson } from "./http";
+import { getJson, sleep } from "./http";
 import { SOL_MINT, jupPrices, jupTokenMeta } from "./jupiter";
-import { getSettings } from "./settingsStore";
+import { DEFAULT_SETTINGS, getSettings } from "./settingsStore";
 
 export const KINDS = {
   swap: { label: "SWAP", tone: "" },
@@ -90,7 +90,7 @@ export function explainError(err, source = "Solana RPC") {
   if (err?.name === "AbortError") return `${source} timed out — it may be blocked on this network. Try your own RPC in Settings.`;
   if (err instanceof TypeError) return `${source} unreachable from this network. Try your own RPC in Settings.`;
   if (err?.status === 403 || err?.status === 401) return `${source} refused the request (${err.status}). Use an RPC with history access in Settings.`;
-  if (err?.status === 429) return `${source} rate-limited — retrying shortly.`;
+  if (err?.status === 429) return `${source} rate-limited. Refresh in a moment to retry.`;
   return err?.message || String(err);
 }
 
@@ -130,7 +130,6 @@ const versionHint = (msg = "") => {
   return m ? Number(m[1]) : null;
 };
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isBatchLimit = (msg = "") => /batch/i.test(msg);
 
 /**
@@ -187,8 +186,8 @@ async function getTransactions(signatures) {
         }
         continue;
       }
-      // Single requests, four in flight.
-      const group = pending.splice(0, 4);
+      // Single requests, eight in flight.
+      const group = pending.splice(0, 8);
       const res = await Promise.allSettled(group.map((sig) => solBatch([rpcBody(1, "getTransaction", [sig, opts()])])));
       res.forEach((r, i) => {
         const item = r.status === "fulfilled" ? r.value[0] : null;
@@ -232,7 +231,7 @@ export function parseSolanaTx(tx, owner, signature) {
 
   let changes = [...deltas.entries()]
     .filter(([, amt]) => Math.abs(amt) > EPS)
-    .map(([mint, amount]) => ({ key: `solana:${mint}`, chain: "solana", assetId: mint, amount }));
+    .map(([mint, amount]) => ({ key: `solana:${mint}`, chain: "solana", assetId: mint, amount, symbol: mint === SOL_MINT ? "SOL" : mint.slice(0, 4) }));
   // Token-account rent (~0.002 SOL) next to token moves is noise, not a trade leg.
   const sol = changes.find((c) => c.assetId === SOL_MINT);
   if (sol && Math.abs(sol.amount) < 0.0025 && changes.length > 1) changes = changes.filter((c) => c !== sol);
@@ -268,7 +267,12 @@ async function fetchSolanaEvents(address, { newest, before, limit = 50 } = {}) {
   }
   const sigs = sigRes[0]?.result || [];
   const stats = { source: new URL(getSettings().solanaRpc).host, signatures: sigs.length, loaded: 0 };
-  if (!sigs.length) return { events: [], stats };
+  if (!sigs.length) {
+    if (!newest && !before && getSettings().solanaRpc === DEFAULT_SETTINGS.solanaRpc) {
+      stats.warning = "the free public RPC only keeps recent weeks; use your own RPC in Settings for older history";
+    }
+    return { events: [], stats };
+  }
   const { results, errors } = await getTransactions(sigs.map((s) => s.signature));
   const events = [];
   for (const s of sigs) {
@@ -278,21 +282,38 @@ async function fetchSolanaEvents(address, { newest, before, limit = 50 } = {}) {
   stats.loaded = events.length;
   // Signatures exist but no transaction could be read: that's a failure, not an empty wallet.
   if (!events.length && errors.length) throw errors[0];
-  if (errors.length) stats.warning = `${sigs.length - events.length} of ${sigs.length} transactions failed to load (${errors[0].message}); retrying on next sync`;
-  // Symbols and reference prices for tokens the wallet no longer holds.
-  const mints = [...new Set(events.flatMap((e) => [...e.changes.map((c) => c.assetId), ...(e.route || [])]))];
-  const [meta, prices] = await Promise.all([
-    jupTokenMeta(mints).catch(() => ({})),
-    jupPrices(mints.slice(0, 50)).catch(() => ({})),
-  ]);
-  for (const e of events) {
-    for (const c of e.changes) {
-      c.symbol = c.assetId === SOL_MINT ? "SOL" : meta[c.assetId]?.symbol || c.assetId.slice(0, 4);
-      c.price = prices[c.assetId]?.usdPrice;
-    }
-    if (e.route) e.routeSymbols = e.route.map((m) => (m === SOL_MINT ? "SOL" : meta[m]?.symbol || m.slice(0, 4)));
+  if (events.length < sigs.length && errors.length) {
+    stats.incomplete = true; // the next sync refetches the whole page instead of only newer ones
+    stats.warning = `${sigs.length - events.length} of ${sigs.length} transactions failed to load (${errors[0].message}); refresh to retry`;
   }
   return { events, stats };
+}
+
+/**
+ * Fill in token symbols and reference prices on Solana events, in place of the
+ * shortened mint they start with. Called once for a whole sync, not per
+ * wallet. `known(key)` skips price lookups for tokens already priced.
+ */
+export async function enrichEvents(events, known = () => undefined) {
+  const sol = events.filter((e) => e.chain === "solana" && !e.enriched);
+  if (!sol.length) return events;
+  const mints = new Set(sol.flatMap((e) => [...e.changes.map((c) => c.assetId), ...(e.route || [])]));
+  const unpriced = new Set(sol.flatMap((e) => e.changes.filter((c) => !known(c.key)).map((c) => c.assetId)));
+  const [meta, prices] = await Promise.all([
+    jupTokenMeta([...mints]).catch(() => ({})),
+    jupPrices([...unpriced].slice(0, 100)).catch(() => ({})),
+  ]);
+  const name = (m) => (m === SOL_MINT ? "SOL" : meta[m]?.symbol || m.slice(0, 4));
+  return events.map((e) =>
+    e.chain !== "solana" || e.enriched
+      ? e
+      : {
+          ...e,
+          enriched: true,
+          changes: e.changes.map((c) => ({ ...c, symbol: name(c.assetId), price: prices[c.assetId]?.usdPrice ?? c.price })),
+          ...(e.route ? { routeSymbols: e.route.map(name) } : {}),
+        }
+  );
 }
 
 /* ---------------------------------------------------------------- bitcoin */

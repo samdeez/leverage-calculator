@@ -1,7 +1,8 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import LiveTicker from "./components/LiveTicker";
 import SettingsModal from "./components/SettingsModal";
 import ShortcutHelp from "./components/ShortcutHelp";
+import TabBar from "./components/TabBar";
 import { Kbd } from "./components/ui";
 import { PortfolioProvider } from "./context/Portfolio";
 import { ToastProvider, useToast } from "./context/Toast";
@@ -21,7 +22,7 @@ const TABS = [
   { id: "portfolio", label: "Portfolio" },
   { id: "tools", label: "Tools" },
   { id: "ideas", label: "Ideas" },
-  { id: "dream", label: "$1M Dream" },
+  { id: "dream", label: "$1M Dream", short: "$1M" },
 ];
 
 function Shell() {
@@ -36,8 +37,18 @@ function Shell() {
   const settings = useSettings();
   const toast = useToast();
 
+  // Each tab keeps its own scroll position, like screens in an app.
+  const scrolls = useRef({});
+  const shown = useRef(tab);
+  useLayoutEffect(() => {
+    if (shown.current === tab) return;
+    shown.current = tab;
+    window.scrollTo(0, scrolls.current[tab] || 0);
+  }, [tab]);
+
   const go = useCallback(
     (id) => {
+      scrolls.current[shown.current] = window.scrollY;
       setTab(id);
       setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
     },
@@ -46,6 +57,7 @@ function Shell() {
 
   const sendToCalc = (mode, patch) => {
     go(mode);
+    scrolls.current[mode] = 0;
     setIncoming({ mode, patch, nonce: Date.now() });
   };
 
@@ -97,14 +109,7 @@ function Shell() {
         </div>
       </header>
 
-      <nav className="button-wrapper" role="tablist">
-        {TABS.map((t, i) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? "active" : ""}`} onClick={() => go(t.id)}>
-            {t.label}
-            <Kbd combo={String(i + 1)} />
-          </button>
-        ))}
-      </nav>
+      <TabBar tabs={TABS} active={tab} onSelect={go} />
 
       <LiveTicker
         onPick={(asset, price) => {

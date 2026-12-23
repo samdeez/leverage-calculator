@@ -1,9 +1,9 @@
 import React, { useRef } from "react";
 import { useToast } from "../context/Toast";
-import { cacheStore, historyStore, walletsStore } from "../context/Portfolio";
-import { solanaSocket } from "../lib/chains/solana";
 import { alertsStore, journalStore } from "../lib/idbStore";
 import { liveFeed } from "../lib/live";
+import { cacheStore, historyStore, portfoliosStore, walletsStore } from "../lib/portfolioStore";
+import { syncWallets } from "../lib/portfolioSync";
 import { DEFAULT_SETTINGS, resetSettings, setSettings, useSettings } from "../lib/settingsStore";
 import NumberField from "./NumberField";
 import { Field, Modal } from "./ui";
@@ -19,6 +19,7 @@ export default function SettingsModal({ onClose }) {
       version: 2,
       exportedAt: new Date().toISOString(),
       settings: { ...s, jupiterKey: "" },
+      portfolios: portfoliosStore.get(),
       wallets: walletsStore.get(),
       history: historyStore.get(),
       journal: journalStore.get(),
@@ -36,12 +37,14 @@ export default function SettingsModal({ onClose }) {
     try {
       const data = JSON.parse(await file.text());
       if (data.app !== "levcal") throw new Error("Not a levcal backup");
+      if (data.portfolios?.length) portfoliosStore.set(data.portfolios);
       if (Array.isArray(data.wallets)) walletsStore.set(data.wallets);
       if (Array.isArray(data.history)) historyStore.set(data.history);
       if (Array.isArray(data.journal)) journalStore.set(data.journal);
       if (Array.isArray(data.alerts)) alertsStore.set(data.alerts);
       if (data.settings) setSettings({ ...data.settings, jupiterKey: s.jupiterKey });
-      toast("Backup restored", "ok");
+      toast("Backup restored — syncing wallets", "ok");
+      syncWallets();
     } catch (e) {
       toast(e.message || "Import failed", "warn");
     }
@@ -91,9 +94,6 @@ export default function SettingsModal({ onClose }) {
               <option value="poll">Polling only (Jupiter / CoinGecko)</option>
             </select>
           </Field>
-          <Field label="Wallet refresh:" suffix="s">
-            <NumberField value={String(s.refreshSec)} onChange={(v) => setSettings({ refreshSec: v })} step={5} min={10} aria-label="Refresh seconds" />
-          </Field>
           <Field label="History every:" suffix="min">
             <NumberField value={String(s.snapshotMin)} onChange={(v) => setSettings({ snapshotMin: v })} step={1} min={1} aria-label="Snapshot minutes" />
           </Field>
@@ -105,17 +105,22 @@ export default function SettingsModal({ onClose }) {
         <section className="span2">
           <h4>Solana</h4>
           <Field label="RPC URL:" suffix="">
-            {text("solanaRpc", { placeholder: DEFAULT_SETTINGS.solanaRpc, "aria-label": "Solana RPC URL", onBlur: () => solanaSocket.restart() })}
+            {text("solanaRpc", { placeholder: DEFAULT_SETTINGS.solanaRpc, "aria-label": "Solana RPC URL" })}
           </Field>
           <Field label="WebSocket URL:" suffix="">
-            {text("solanaWs", { placeholder: "derived from RPC URL", "aria-label": "Solana WebSocket URL", onBlur: () => solanaSocket.restart() })}
+            {text("solanaWs", { placeholder: "derived from RPC URL", "aria-label": "Solana WebSocket URL" })}
           </Field>
           <Field label="Jupiter API key:" suffix="">
             {text("jupiterKey", { type: "password", placeholder: "optional — raises price rate limits", "aria-label": "Jupiter API key", autoComplete: "off" })}
           </Field>
+          <label className="check">
+            <input type="checkbox" checked={s.liveWallets} onChange={(e) => setSettings({ liveWallets: e.target.checked })} /> Live SOL balances
+            (keeps a WebSocket open between syncs)
+          </label>
           <p className="muted tiny">
-            Public endpoints are rate-limited. For the fastest live updates use your own RPC (Helius, Triton, QuickNode…) — its
-            WebSocket streams balance changes the moment they confirm. Keys are stored only in this browser.
+            Wallets sync once when the page loads and whenever you press Refresh. Public endpoints are rate-limited: with more
+            than about five Solana wallets, your own RPC (Helius, Triton, QuickNode…) makes syncing much faster and gives full
+            transaction history. Keys are stored only in this browser.
           </p>
         </section>
 

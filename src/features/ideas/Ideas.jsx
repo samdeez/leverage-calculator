@@ -54,8 +54,8 @@ export default function Ideas({ active, openCalc }) {
   }, [active, load]);
 
   const portfolio = useMemo(
-    () => (p.wallets.length ? { total: p.summary.total, assets: p.summary.assets } : null),
-    [p.wallets.length, p.summary]
+    () => (p.allWallets.length ? p.overall : null),
+    [p.allWallets.length, p.overall]
   );
   const ideas = useMemo(() => generateIdeas({ ...market.data, portfolio }), [market.data, portfolio]);
   const shown = view.filter === "all" ? ideas : ideas.filter((i) => i.category === view.filter);
