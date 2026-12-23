@@ -129,6 +129,7 @@ export default function Portfolio({ active, openInCalculator }) {
   }, [view.alloc, holdings, p.wallets, p.byWallet]);
 
   const sparkFor = (ids) => seriesFor(p.history.slice(-48), { walletIds: ids }).map((x) => x.y);
+  const trend = sparkFor(scope.map((w) => w.id));
   const portfolioName = p.portfolios.find((x) => x.id === p.activeId)?.name;
 
   if (!p.ready) return <div className="portfolio"><div className="chartEmpty" style={{ height: 160 }}>Opening your portfolio…</div></div>;
@@ -166,7 +167,7 @@ export default function Portfolio({ active, openInCalculator }) {
           )}
         </div>
         <div className="summaryMeta">
-          <Sparkline values={sparkFor(scope.map((w) => w.id))} width={120} height={36} />
+          {trend.length > 1 && <Sparkline values={trend} width={118} height={36} />}
           <button type="button" onClick={() => setShowAdd((v) => !v)}>
             + Wallet <Kbd combo="a" />
           </button>
