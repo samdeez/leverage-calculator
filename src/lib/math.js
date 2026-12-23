@@ -16,6 +16,20 @@ export function pctChange(from, to) {
   return ((b - a) / a) * 100;
 }
 
+/**
+ * 24h change in USD over a set of holdings, or null when it isn't known for
+ * any of them. Worthless tokens are skipped: price services report dead ones
+ * as −100%, which has no finite value a day ago to compare with.
+ */
+export function dayChange(holdings) {
+  let sum = null;
+  for (const h of holdings) {
+    if (!(h.value > 0) || !Number.isFinite(h.change24h) || h.change24h <= -100) continue;
+    sum = (sum ?? 0) + (h.value * h.change24h) / (100 + h.change24h);
+  }
+  return sum;
+}
+
 export const priceFromPct = (entry, pct) => num(entry) * (1 + num(pct) / 100);
 
 /** Number of decimals that keeps ~5 significant digits for a price. */

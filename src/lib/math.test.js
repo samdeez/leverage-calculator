@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   autoStep,
   compound,
+  dayChange,
   dcaLadder,
   dcaAverage,
   leverageTrade,
@@ -127,5 +128,20 @@ describe("dcaLadder", () => {
   it("one order equals a lump-sum buy", () => {
     const r = dcaLadder({ invest: 200, entry: 88, exit: 97, orders: 1, stepPct: 5 });
     expect(r.pnl).toBeCloseTo(spotTrade({ invest: 200, entry: 88, exit: 97 }).pnl);
+  });
+});
+
+describe("dayChange", () => {
+  const sol = { value: 110, change24h: 10 };
+  it("sums each holding's change since yesterday", () => {
+    expect(dayChange([sol, { value: 90, change24h: -10 }])).toBeCloseTo(0);
+    expect(dayChange([sol])).toBeCloseTo(10);
+  });
+  it("isn't broken by dead tokens reported as −100%", () => {
+    expect(dayChange([sol, { value: 0, change24h: -100 }, { value: 5, change24h: -100 }, { value: 3, change24h: null }])).toBeCloseTo(10);
+  });
+  it("is unknown, not zero, when nothing has a change", () => {
+    expect(dayChange([])).toBe(null);
+    expect(dayChange([{ value: 5, change24h: null }])).toBe(null);
   });
 });

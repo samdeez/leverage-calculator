@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useLivePrices } from "../hooks/useLivePrice";
 import { solanaSocket } from "../lib/chains/solana";
 import { ALL, cacheStore, eventsStore, historyStore, portfolioOf, portfoliosStore, resolveActive, storesReady, walletsIn, walletsStore } from "../lib/portfolioStore";
+import { dayChange } from "../lib/math";
 import { applyLamports, syncWallets, takeSnapshot } from "../lib/portfolioSync";
 import { setSettings, useSettings } from "../lib/settingsStore";
 
@@ -14,12 +15,12 @@ let startedInitialSync = false;
 function summarize(wallets, byWallet) {
   const assets = new Map();
   let total = 0;
-  let change = 0;
+  let change = null; // unknown until some holding has a 24h change
   for (const w of wallets) {
     const wv = byWallet[w.id];
     if (w.hidden || !wv) continue;
     total += wv.total;
-    change += wv.change;
+    if (wv.change != null) change = (change ?? 0) + wv.change;
     for (const h of wv.holdings) {
       const cur = assets.get(h.id);
       if (cur) {
@@ -90,8 +91,7 @@ export function PortfolioProvider({ children }) {
       });
       holdings.sort((a, b) => b.value - a.value);
       const total = holdings.reduce((s, h) => s + h.value, 0);
-      const change = holdings.reduce((s, h) => (h.change24h != null ? s + (h.value * h.change24h) / (100 + h.change24h) : s), 0);
-      out[w.id] = { ...entry, holdings, total, change };
+      out[w.id] = { ...entry, holdings, total, change: dayChange(holdings) };
     }
     return out;
   }, [allWallets, cache, ticks]);

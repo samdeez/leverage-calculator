@@ -24,7 +24,7 @@ let unpriced = null;
 
 /**
  * Prices for many mints: { [mint]: { usdPrice, priceChange24h, decimals } | null }.
- * null means no reliable price; a missing key means that batch failed, so
+ * null means no price (dead tokens come back with a −100% change and no price); a missing key means that batch failed, so
  * callers can keep the last known price. Mints are asked in the given order,
  * 50 per request, and `onBatch(partial)` delivers each batch as it lands.
  * Throws only when every batch failed.
@@ -44,7 +44,7 @@ export async function jupPrices(mints, onBatch) {
   const results = await Promise.allSettled(
     groups.map(async (group) => {
       const res = await limit(() => getJson(`${BASE}/price/v3?ids=${group.join(",")}`, { headers: headers() }));
-      const part = Object.fromEntries(group.map((m) => [m, res?.[m] ?? null]));
+      const part = Object.fromEntries(group.map((m) => [m, res?.[m]?.usdPrice ? res[m] : null]));
       for (const m of group) if (!part[m]) unpriced[m] = now;
       Object.assign(out, part);
       onBatch?.(part);

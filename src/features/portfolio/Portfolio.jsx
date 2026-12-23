@@ -107,7 +107,7 @@ export default function Portfolio({ active, openInCalculator }) {
     () => scope.flatMap((w) => (p.events[w.id]?.events || []).map((e) => ({ ...e, walletId: w.id }))).sort((a, b) => b.time - a.time),
     [scope, p.events]
   );
-  const change = selected ? source?.change ?? 0 : p.summary.change;
+  const change = selected ? source?.change ?? null : p.summary.change;
   const changePct = total - change ? (change / (total - change)) * 100 : 0;
 
   const slices = useMemo(() => {
@@ -148,7 +148,14 @@ export default function Portfolio({ active, openInCalculator }) {
             </Private>
           </div>
           <div className={`heroRoi ${signClass(change)}`}>
-            <Private>{fmtUsd(change, { sign: true })}</Private> ({fmtPct(changePct)}) <span className="muted tiny">24h</span>
+            {change == null ? (
+              <span className="muted" title="No 24h change known yet">—</span>
+            ) : (
+              <>
+                <Private>{fmtUsd(change, { sign: true })}</Private> ({fmtPct(changePct)})
+              </>
+            )}{" "}
+            <span className="muted tiny">24h</span>
           </div>
           {settings.showLocal && Number(settings.localRate) > 0 && (
             <div className="muted small">
