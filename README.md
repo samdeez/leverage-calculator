@@ -25,23 +25,28 @@ Levcal adds no fee of its own. Limits of running without a server: DFlow is used
 - Results in USD and a configurable local currency
 - Share links (`C`), save to journal (`J`), and inputs that persist across reloads
 
-**Portfolio**
+## Portfolio
+
 - Multiple wallets on **Solana**, EVM chains (Ethereum, Base, Arbitrum, Optimism, BNB Chain, Polygon) and Bitcoin. The chain is detected from the address, and `.sol` names are resolved.
 - Several named portfolios to switch between (`P`), plus an "All" view; wallets can be moved between them
-- Wallets sync once when Calculate is first opened and again only when you press Refresh (`U`). A status line shows progress and what failed: all balances load in parallel, then one shared price round, with transactions alongside. SOL balances can optionally stay live over a WebSocket (Settings)
+- Wallets sync once when Portfolio or Market is first opened and again only when you press Refresh (`U`). A status line shows progress and what failed: all balances load in parallel, then one shared price round, with transactions alongside. SOL balances can optionally stay live over a WebSocket (Settings)
 - Major-asset prices stream from an exchange WebSocket
 - Balances are cached in IndexedDB, so the page renders straight away and refreshes in the background
 - Value history snapshots with 1D/1W/1M/3M/ALL charts, per wallet or in total
 - Allocation donut by asset, chain or wallet; a sortable and searchable holdings table; recent activity
 - Wallets can be renamed, reordered or excluded from the total, and any holding can be opened in the calculator
 
-**Ideas**: live market read from the Fear & Greed index, CoinGecko (majors, total market, sector "niches") and Jupiter (trending Solana tokens with buy/sell flow, organic score and audit flags). Rule-based ideas (sentiment regime, bounce / breakout / overextended majors, sector rotation, clean Solana momentum vs. red-flag hype, and checks on your own portfolio) each explain their reasoning and open the plan in Spot or Leverage, or set a price alert in one click. Heuristics only, not financial advice.
+## Market
+
+A live market read from the Fear & Greed index, CoinGecko (majors, total market, sector "niches") and Jupiter (trending Solana tokens with buy/sell flow, organic score and audit flags). Rule-based ideas (sentiment regime, bounce / breakout / overextended majors, sector rotation, clean Solana momentum vs. red-flag hype, and checks on your own portfolio) each explain their reasoning and open the plan in Spot or Leverage, or set a price alert in one click. Heuristics only, not financial advice.
+
+## More calculators
 
 **$1M Dream**: enter a start amount, target, days, number of trades and your edge to get spot and leverage plans with the exact odds of each. Risk profiles or detailed options set the stake per trade, separate tries, maximum bust risk, maximum leverage, fees, funding and volatility. Each plan opens into a recipe, odds of reaching milestones on the way, how much more skill would help, and a simulator. With no edge, no plan beats start ÷ target.
 
 **Tools**: risk-based position sizing (R:R, required leverage), DCA averaging, a trade journal with CSV export, and price alerts (in-app and browser notifications).
 
-**Keyboard**: press `?` to see every shortcut. `0` opens Trade, `9` Calculate, `1`–`6` the tabs inside it, `K` the wallet menu, and `↑`/`↓` step any number input (`Shift` ×10, `Alt` ×0.1). `Enter` moves to the next field and `H` turns on privacy mode. Hint badges can be switched off in Settings (`,`).
+**Keyboard**: press `?` to see every shortcut. `1`–`4` open Trade, Portfolio, Market and Calculate, `5`–`8` the tabs inside Calculate, `K` the wallet menu, and `↑`/`↓` step any number input (`Shift` ×10, `Alt` ×0.1). `Enter` moves to the next field and `H` turns on privacy mode. Hint badges can be switched off in Settings (`,`).
 
 ## Data sources
 

@@ -118,7 +118,7 @@ export default function SettingsModal({ onClose }) {
             (keeps a WebSocket open between syncs)
           </label>
           <p className="muted tiny">
-            Portfolio wallets sync once when you open Calculate and whenever you press Refresh. Public endpoints are rate-limited: with more
+            Portfolio wallets sync once when you first open Portfolio or Market and whenever you press Refresh. Public endpoints are rate-limited: with more
             than about five Solana wallets, your own RPC (Helius, Triton, QuickNode…) makes syncing and swaps faster and gives full
             transaction history. Keys are stored only in this browser.
           </p>

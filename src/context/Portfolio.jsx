@@ -12,8 +12,8 @@ const Ctx = createContext(null);
 let startedInitialSync = false;
 
 /**
- * The one automatic sync per page load. It runs when Calculate is first opened
- * rather than on Trade, where swap quotes need the shared request allowance.
+ * The one automatic sync per page load. It runs when Portfolio or Market is
+ * first opened rather than on Trade, where swap quotes need the shared request allowance.
  */
 export function syncOnce() {
   storesReady.then(() => {

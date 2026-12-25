@@ -1,4 +1,4 @@
-// Market data for the Ideas tab. Every source is keyless and fetched in the
+// Market data for the Market tab. Every source is keyless and fetched in the
 // browser; results are cached briefly so tab switches don't hit rate limits.
 import { getJson, withRetry } from "./http";
 import { jupTopTokens } from "./jupiter";

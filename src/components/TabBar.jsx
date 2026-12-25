@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 import { Kbd } from "./ui";
 
 const ICONS = {
+  portfolio: <path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 7a2 2 0 0 1 2-2h10v2M16 13.5h.01" />,
+  market: <path d="M4 20h16M4 15l5-5 4 4 7-8M15 6h5v5" />,
   trade: <path d="M7 4v14M7 4L3.5 7.5M7 4l3.5 3.5M17 20V6M17 20l-3.5-3.5M17 20l3.5-3.5" />,
   calculate: <path d="M5 4h14v16H5zM8 8h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" />,
 };
@@ -33,9 +35,9 @@ export function SubTabs({ tabs, active, onSelect }) {
   }, [active]);
   return (
     <nav className="subTabs" role="tablist" aria-label="Calculate" ref={ref}>
-      {tabs.map((t, i) => (
+      {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" aria-selected={active === t.id} className={active === t.id ? "active" : ""} onClick={() => onSelect(t.id)}>
-          {t.label} <Kbd combo={String(i + 1)} />
+          {t.label} <Kbd combo={t.combo} />
         </button>
       ))}
     </nav>

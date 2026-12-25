@@ -66,6 +66,25 @@ export function Card({ title, actions, children, className = "" }) {
   );
 }
 
+/** A card that folds down to its title. `summary` stays visible when folded. */
+export function FoldCard({ title, summary, open, onToggle, actions, children }) {
+  return (
+    <section className={`card foldCard ${open ? "open" : ""}`}>
+      <header className="cardHead">
+        <button type="button" className="foldBtn" aria-expanded={open} onClick={onToggle}>
+          <span className="foldArrow" aria-hidden="true">
+            ▸
+          </span>
+          <h3>{title}</h3>
+          {summary && <span className="muted small">{summary}</span>}
+        </button>
+        {open && actions && <div className="cardActions">{actions}</div>}
+      </header>
+      {open && children}
+    </section>
+  );
+}
+
 /** Line in a result card: label on the left, value on the right. */
 export function Row({ label, children, className = "", title }) {
   return (

@@ -1408,9 +1408,27 @@ select.input {
   .statGrid {
     grid-template-columns: 1fr;
   }
+  /* one even row of borderless, finger-sized controls */
   .walletActions {
     width: 100%;
-    justify-content: flex-end;
+    align-items: center;
+    gap: 0;
+    padding: 0 2px 4px;
+  }
+  .walletActions button.tiny,
+  .walletActions a.tiny {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    font-size: 15px;
+    line-height: 1;
+  }
+  .walletMain {
+    min-width: 0;
+    width: 100%;
   }
 }
 
@@ -1880,6 +1898,7 @@ tr.clickable:hover {
   gap: 6px;
 }
 .portfolioChips {
+  min-width: 0;
   display: flex;
   gap: 6px;
   overflow-x: auto;
@@ -1887,6 +1906,7 @@ tr.clickable:hover {
   padding: 2px;
 }
 .portfolioTools {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2189,9 +2209,10 @@ button.planCard.active:hover:not(:disabled) {
   .phoneOnly {
     display: inline;
   }
-  /* amount moves under the symbol so value fits on screen */
-  .table.holdings th:nth-child(2),
-  .table.holdings td:nth-child(2),
+  .wideOnly {
+    display: none;
+  }
+  /* no room for the calculator shortcut */
   .table.holdings th:nth-child(6),
   .table.holdings td:nth-child(6) {
     display: none;
@@ -2202,8 +2223,25 @@ button.planCard.active:hover:not(:disabled) {
     padding-right: 5px;
   }
   .table.holdings {
-    font-size: 13px;
+    font-size: 12.5px;
     letter-spacing: 0;
+  }
+  .table.holdings th,
+  .table.holdings td {
+    padding-left: 3px;
+    padding-right: 3px;
+    letter-spacing: 0;
+  }
+  .table.holdings .assetCell {
+    gap: 5px;
+  }
+  .table.holdings .assetCell > div {
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .table.holdings .liveDot {
+    display: none;
   }
   .table.holdings .muted.tiny {
     letter-spacing: 0;
@@ -2260,12 +2298,12 @@ button.planCard.active:hover:not(:disabled) {
 .walletBtn img {
   border-radius: 4px;
 }
-.walletList {
+.walletPick {
   list-style: none;
   margin: 0 0 12px;
   padding: 0;
 }
-.walletList button {
+.walletPick button {
   width: 100%;
   margin: 3px 0;
   padding: 9px 12px;
@@ -2275,13 +2313,13 @@ button.planCard.active:hover:not(:disabled) {
   box-shadow: none;
   color: var(--text);
 }
-.walletList button:hover:not(:disabled) {
+.walletPick button:hover:not(:disabled) {
   background: #ffffff18;
 }
-.walletList img {
+.walletPick img {
   border-radius: 7px;
 }
-.walletList small {
+.walletPick small {
   margin-left: auto;
   font-weight: 500;
 }
@@ -2698,5 +2736,84 @@ button.tokenRow.at {
   .input.slipInput {
     height: 30px;
     font-size: 16px;
+  }
+}
+
+/* --------------------------------------------------------- folding cards */
+
+button.foldBtn,
+button.foldBtn:hover:not(:disabled) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin: -6px 0;
+  padding: 8px 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  font-weight: 500;
+}
+button.foldBtn:active:not(:disabled) {
+  transform: none;
+}
+.foldArrow {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.foldCard.open .foldArrow {
+  transform: rotate(90deg);
+}
+.foldCard:not(.open) .cardHead {
+  margin-bottom: 0;
+}
+@media only screen and (min-width: 721px) and (max-width: 960px) {
+  .appHeader .kbd {
+    display: none;
+  }
+  .appHeader .tabBar button.tab {
+    min-width: 0;
+  }
+}
+/* the narrowest phones: make room for all five holdings columns */
+@media only screen and (max-width: 379px) {
+  .table.holdings .assetCell img,
+  .table.holdings .iconStub {
+    display: none;
+  }
+}
+@media only screen and (max-width: 345px) {
+  .table.holdings {
+    font-size: 11px;
+  }
+  .table.holdings th {
+    font-size: 11px;
+  }
+  .table.holdings th,
+  .table.holdings td {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+@media only screen and (max-width: 520px) {
+  /* name, address and sync time on two clean lines */
+  .walletMain .spark,
+  .walletMain svg {
+    display: none;
+  }
+  .walletName b,
+  .walletName .tiny {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    letter-spacing: 0;
+  }
+}
+@media only screen and (max-width: 520px) {
+  .portfolioTools button {
+    margin: 0;
   }
 }

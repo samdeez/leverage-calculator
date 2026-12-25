@@ -20,7 +20,7 @@ const REFRESH_MS = 180000;
 
 const fngTone = (v) => (v <= 25 ? "neg" : v <= 45 ? "warn" : v >= 75 ? "pos" : "");
 
-export default function Ideas({ active, openCalc }) {
+export default function Market({ active, openCalc }) {
   const p = usePortfolio();
   const toast = useToast();
   const [view, setView] = usePersistentState("levcal:ideas.view.v1", { filter: "all", interval: "1h" });
@@ -70,7 +70,7 @@ export default function Ideas({ active, openCalc }) {
   };
 
   useHotkeys(
-    "Ideas",
+    "Market",
     [
       { id: "refresh", keys: ["u"], label: "Refresh market data", run: () => load(true) },
       {

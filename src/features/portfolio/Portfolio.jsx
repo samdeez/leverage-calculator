@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Donut, { toSlices } from "../../components/charts/Donut";
 import Sparkline from "../../components/charts/Sparkline";
-import { Card, Kbd, Private, Segmented } from "../../components/ui";
+import { axisPrice } from "../../components/charts/CandleChart";
+import { Card, FoldCard, Kbd, Private, Segmented } from "../../components/ui";
 import { usePortfolio } from "../../context/Portfolio";
 import { useToast } from "../../context/Toast";
 import { useHotkeys } from "../../hooks/useHotkeys";
@@ -9,7 +10,7 @@ import { usePersistentState } from "../../hooks/usePersistentState";
 import { KINDS, changeUsd, isFailedTrade, isTrade } from "../../lib/activity";
 import { CHAIN_FAMILIES, CHAIN_NAMES } from "../../lib/chains";
 import { EVM_CHAINS } from "../../lib/chains/evm";
-import { fmtDate, fmtPct, fmtPrice, fmtToken, fmtUsd, shortAddr, signClass, timeAgo } from "../../lib/format";
+import { fmtCompact, fmtDate, fmtPct, fmtPrice, fmtToken, fmtUsd, shortAddr, signClass, timeAgo } from "../../lib/format";
 import { RANGES, seriesFor } from "../../lib/history";
 import { ASSETS } from "../../lib/live";
 import { ALL, moveWallet, portfolioOf, removeWallet, updateWallet } from "../../lib/portfolioStore";
@@ -33,6 +34,8 @@ export default function Portfolio({ active, openInCalculator }) {
     feed: "trades",
     sort: "value",
     hideDust: true,
+    walletsOpen: false,
+    recentOpen: false,
   });
   const [query, setQuery] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -274,9 +277,6 @@ export default function Portfolio({ active, openInCalculator }) {
                             <b>{h.symbol}</b>
                             {!h.verified && <span className="badge warn" title="Not verified by Jupiter">?</span>}
                             <div className="muted tiny">
-                              <span className="phoneOnly">
-                                <Private>{fmtToken(h.amount)}</Private> ·{" "}
-                              </span>
                               {CHAIN_NAMES[h.chain] || h.chain}
                               {h.wallets?.length > 1 && ` · ${h.wallets.length} wallets`}
                             </div>
@@ -284,10 +284,20 @@ export default function Portfolio({ active, openInCalculator }) {
                         </div>
                       </td>
                       <td>
-                        <Private>{fmtToken(h.amount)}</Private>
+                        <Private>
+                          <span className="wideOnly">{fmtToken(h.amount)}</span>
+                          <span className="phoneOnly">{shortAmount(h.amount)}</span>
+                        </Private>
                       </td>
                       <td>
-                        {h.priced || h.live ? `$${fmtPrice(h.price)}` : <span className="muted">n/a</span>}
+                        {h.priced || h.live ? (
+                          <>
+                            <span className="wideOnly">${fmtPrice(h.price)}</span>
+                            <span className="phoneOnly">${axisPrice(h.price)}</span>
+                          </>
+                        ) : (
+                          <span className="muted">n/a</span>
+                        )}
                         {h.live && <i className="liveDot" title="Streaming price" />}
                       </td>
                       <td className={signClass(h.change24h)}>{h.change24h != null ? fmtPct(h.change24h) : "—"}</td>
@@ -328,12 +338,15 @@ export default function Portfolio({ active, openInCalculator }) {
             </div>
           </Card>
 
-          <ActivityCard wallet={selected} events={events} tab={view.feed} setTab={(feed) => patchView({ feed })} active={active} />
+          <ActivityCard wallet={selected} events={events} tab={view.feed} setTab={(feed) => patchView({ feed, recentOpen: true })} open={view.recentOpen} onToggle={() => patchView({ recentOpen: !view.recentOpen })} active={active} />
         </>
       )}
     </div>
   );
 }
+
+/** Amount that fits a phone column: 41.43K, 20.79, 0.003045 */
+const shortAmount = (v) => (v >= 10000 ? fmtCompact(v, 2) : v >= 1 ? fmtCompact(v, 2) : v > 0 ? axisPrice(Number(v.toPrecision(3))) : "0");
 
 function WalletList({ view, patchView, sparkFor }) {
   const p = usePortfolio();
@@ -352,9 +365,13 @@ function WalletList({ view, patchView, sparkFor }) {
     }
   };
 
+  const picked = p.wallets.find((w) => w.id === view.walletId);
   return (
-    <Card
+    <FoldCard
       title="Wallets"
+      summary={picked ? `${p.wallets.length} · showing ${picked.label}` : p.wallets.length}
+      open={view.walletsOpen}
+      onToggle={() => patchView({ walletsOpen: !view.walletsOpen })}
       actions={
         <button type="button" className={`ghost ${!view.walletId ? "on" : ""}`} onClick={() => patchView({ walletId: "" })}>
           All <Kbd combo="w" />
@@ -452,7 +469,7 @@ function WalletList({ view, patchView, sparkFor }) {
           );
         })}
       </ul>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -526,7 +543,7 @@ function EventRow({ e, priceOf, showWallet }) {
   );
 }
 
-function ActivityCard({ wallet, events, tab, setTab, active }) {
+function ActivityCard({ wallet, events, tab, setTab, open, onToggle, active }) {
   const p = usePortfolio();
   const sync = useSyncStatus();
   const [limit, setLimit] = useState(20);
@@ -568,14 +585,17 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
     "Portfolio",
     [
       ...FEED_TABS.map((t) => ({ id: `feed-${t.value}`, keys: [t.combo], label: `Show recent ${t.label.toLowerCase()}`, run: () => setTab(t.value) })),
-      { id: "older", keys: ["o"], label: "Load older transactions", run: () => pageable.length && !loadingOlder && !syncing && loadOlder() },
+      { id: "older", keys: ["o"], label: "Load older transactions", run: () => open && pageable.length && !loadingOlder && !syncing && loadOlder() },
     ],
     { enabled: active }
   );
 
   return (
-    <Card
+    <FoldCard
       title="Recent"
+      summary={open ? null : `${trades.length} trade${trades.length === 1 ? "" : "s"} · ${events.length} transaction${events.length === 1 ? "" : "s"}`}
+      open={open}
+      onToggle={onToggle}
       actions={
           <Segmented
             size="sm"
@@ -652,6 +672,6 @@ function ActivityCard({ wallet, events, tab, setTab, active }) {
           );
         })}
       </div>
-    </Card>
+    </FoldCard>
   );
 }

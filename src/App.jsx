@@ -8,7 +8,7 @@ import { PortfolioProvider, syncOnce } from "./context/Portfolio";
 import { ToastProvider, useToast } from "./context/Toast";
 import TradeCalculator from "./features/calculator/TradeCalculator";
 import Dream from "./features/dream/Dream";
-import Ideas from "./features/ideas/Ideas";
+import Market from "./features/market/Market";
 import Portfolio from "./features/portfolio/Portfolio";
 import Tools, { AlertWatcher } from "./features/tools/Tools";
 import Trade from "./features/trade/Trade";
@@ -16,44 +16,58 @@ import WalletButton from "./features/trade/WalletButton";
 import { useHotkeys } from "./hooks/useHotkeys";
 import { usePersistentState } from "./hooks/usePersistentState";
 import { toNumStr } from "./lib/math";
+import { lsGet, lsSet } from "./lib/storage";
 import { setSettings, useSettings } from "./lib/settingsStore";
 
 const SECTIONS = [
-  { id: "trade", label: "Trade", combo: "0" },
-  { id: "calculate", label: "Calculate", combo: "9" },
+  { id: "trade", label: "Trade", combo: "1" },
+  { id: "portfolio", label: "Portfolio", combo: "2" },
+  { id: "market", label: "Market", combo: "3" },
+  { id: "calculate", label: "Calculate", combo: "4" },
 ];
 
 // Everything under Calculate.
 const TABS = [
-  { id: "spot", label: "Spot" },
-  { id: "leverage", label: "Leverage" },
-  { id: "portfolio", label: "Portfolio" },
-  { id: "tools", label: "Tools" },
-  { id: "ideas", label: "Ideas" },
-  { id: "dream", label: "$1M Dream", short: "$1M" },
+  { id: "spot", label: "Spot", combo: "5" },
+  { id: "leverage", label: "Leverage", combo: "6" },
+  { id: "tools", label: "Tools", combo: "7" },
+  { id: "dream", label: "$1M Dream", combo: "8" },
 ];
 
+const TAB_KEY = "levcal:tab.v1";
+const SECTION_KEY = "levcal:section.v1";
+
+// Decide where to start, before the saved place is read: a shared calculator
+// link wins, and Portfolio and Ideas used to be saved as tabs of Calculate.
+{
+  const link = /^#(spot|leverage)\?/.exec(window.location.hash);
+  const saved = lsGet(TAB_KEY, "spot");
+  if (link) {
+    lsSet(TAB_KEY, link[1]);
+    lsSet(SECTION_KEY, "calculate");
+  } else if (!TABS.some((t) => t.id === saved)) {
+    const moved = { portfolio: "portfolio", ideas: "market" }[saved];
+    if (moved && lsGet(SECTION_KEY, "") === "calculate") lsSet(SECTION_KEY, moved);
+    lsSet(TAB_KEY, "spot");
+  }
+}
+
 function Shell() {
-  const initialTab = () => {
-    const m = /^#(spot|leverage)\?/.exec(window.location.hash);
-    return m ? m[1] : undefined;
-  };
-  const [tab, setTab] = usePersistentState("levcal:tab.v1", () => initialTab() || "spot");
-  // Trade is the front page; shared calculator links still open the calculator.
-  const [section, setSection] = usePersistentState("levcal:section.v1", () => (initialTab() ? "calculate" : "trade"));
-  const calculating = section === "calculate";
-  const [visited, setVisited] = useState(() => new Set(calculating ? ["trade", tab] : ["trade"]));
+  const [tab, setTab] = usePersistentState(TAB_KEY, "spot");
+  const [section, setSection] = usePersistentState(SECTION_KEY, "trade");
+  const screen = section === "calculate" ? tab : section;
+  const [visited, setVisited] = useState(() => new Set([screen]));
   const [modal, setModal] = useState(null);
   const [incoming, setIncoming] = useState(null);
   const settings = useSettings();
   const toast = useToast();
 
   useEffect(() => {
-    if (calculating) syncOnce();
-  }, [calculating]);
+    // Market's ideas look at your holdings too.
+    if (section === "portfolio" || section === "market") syncOnce();
+  }, [section]);
 
   // Each screen keeps its own scroll position, like screens in an app.
-  const screen = calculating ? tab : "trade";
   const scrolls = useRef({});
   const shown = useRef(screen);
   useLayoutEffect(() => {
@@ -62,23 +76,18 @@ function Shell() {
     window.scrollTo(0, scrolls.current[screen] || 0);
   }, [screen]);
 
-  const leave = useCallback((id) => {
-    scrolls.current[shown.current] = window.scrollY;
-    setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
-  }, []);
   const go = useCallback(
     (id) => {
-      leave(id);
-      setTab(id);
-      setSection("calculate");
+      scrolls.current[shown.current] = window.scrollY;
+      setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
+      if (TABS.some((t) => t.id === id)) {
+        setTab(id);
+        setSection("calculate");
+      } else setSection(id);
     },
-    [leave, setTab, setSection]
+    [setTab, setSection]
   );
-  const goSection = (id) => {
-    if (id === "calculate") return go(tab);
-    leave("trade");
-    setSection("trade");
-  };
+  const goSection = (id) => go(id === "calculate" ? tab : id);
 
   const sendToCalc = (mode, patch) => {
     go(mode);
@@ -88,12 +97,7 @@ function Shell() {
 
   useHotkeys("Global", [
     ...SECTIONS.map((x) => ({ id: x.id, keys: [x.combo, `alt+${x.combo}`], label: `Go to ${x.label}`, run: () => goSection(x.id) })),
-    ...TABS.map((t, i) => ({
-      id: `tab${i}`,
-      keys: [String(i + 1), `alt+${i + 1}`],
-      label: `Go to ${t.label}`,
-      run: () => go(t.id),
-    })),
+    ...TABS.map((t) => ({ id: t.id, keys: [t.combo, `alt+${t.combo}`], label: `Go to ${t.label}`, run: () => go(t.id) })),
     { id: "help", keys: ["?"], label: "Show shortcuts", run: () => setModal("help") },
     { id: "settings", keys: [","], label: "Settings", run: () => setModal("settings") },
     {
@@ -138,32 +142,29 @@ function Shell() {
       </header>
 
       <main>
-        <div hidden={calculating}>
-          <Trade active={!calculating} />
-        </div>
-        <div hidden={!calculating}>
-          <SubTabs tabs={TABS} active={tab} onSelect={go} />
-          {calculating && (
-            <LiveTicker
-              onPick={(asset, price) => {
-                const mode = tab === "leverage" ? "leverage" : "spot";
-                sendToCalc(mode, { asset, ...(price ? { entry: toNumStr(price, 8) } : {}) });
-              }}
-            />
-          )}
-          {TABS.map((t) => {
-            const active = calculating && tab === t.id;
-            return visited.has(t.id) || active ? (
-              <div key={t.id} role="tabpanel" hidden={tab !== t.id}>
-                {(t.id === "spot" || t.id === "leverage") && <TradeCalculator mode={t.id} active={active} incoming={incoming} />}
-                {t.id === "portfolio" && <Portfolio active={active} openInCalculator={(patch) => sendToCalc("spot", patch)} />}
-                {t.id === "dream" && <Dream openCalc={(mode, patch) => sendToCalc(mode, patch)} />}
-                {t.id === "ideas" && <Ideas active={active} openCalc={(mode, patch) => sendToCalc(mode, patch)} />}
-                {t.id === "tools" && <Tools active={active} loadScenario={(mode, state) => sendToCalc(mode, state)} />}
-              </div>
-            ) : null;
-          })}
-        </div>
+        {section === "calculate" && <SubTabs tabs={TABS} active={tab} onSelect={go} />}
+        {section !== "trade" && (
+          <LiveTicker
+            onPick={(asset, price) => {
+              const mode = tab === "leverage" ? "leverage" : "spot";
+              sendToCalc(mode, { asset, ...(price ? { entry: toNumStr(price, 8) } : {}) });
+            }}
+          />
+        )}
+        {["trade", "portfolio", "market", ...TABS.map((t) => t.id)].map((id) => {
+          const active = id === screen;
+          // Screens are built on first visit and then kept, with their state.
+          return visited.has(id) || active ? (
+            <div key={id} role="tabpanel" hidden={!active}>
+              {id === "trade" && <Trade active={active} />}
+              {id === "portfolio" && <Portfolio active={active} openInCalculator={(patch) => sendToCalc("spot", patch)} />}
+              {id === "market" && <Market active={active} openCalc={sendToCalc} />}
+              {(id === "spot" || id === "leverage") && <TradeCalculator mode={id} active={active} incoming={incoming} />}
+              {id === "tools" && <Tools active={active} loadScenario={sendToCalc} />}
+              {id === "dream" && <Dream openCalc={sendToCalc} />}
+            </div>
+          ) : null;
+        })}
       </main>
 
       <footer className="appFooter muted tiny">

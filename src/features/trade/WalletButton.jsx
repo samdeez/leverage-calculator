@@ -92,7 +92,7 @@ function WalletDialog({ onClose }) {
   return (
     <Modal title="Connect a Solana wallet" onClose={onClose}>
       {wallets.length > 0 && (
-        <ul className="walletList">
+        <ul className="walletPick">
           {wallets.map((w) => (
             <li key={w.name}>
               <button type="button" disabled={!!connecting} onClick={() => pick(w)}>
