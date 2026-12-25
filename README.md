@@ -1,8 +1,19 @@
-# Leverage Calculator
+# Levcal
 
-A crypto trading calculator and multi-chain portfolio tracker built with React + Vite. Everything runs in the browser, and wallets, balances and history are stored locally (IndexedDB).
+A Solana swap app with a crypto trading calculator and multi-chain portfolio tracker, built with React + Vite. There is no backend: everything runs in the browser, and history is stored locally (IndexedDB).
 
-## Features
+## Trade
+
+- **Wallets**: any wallet that supports the Wallet Standard is detected automatically (Phantom, Solflare, Backpack and others). On Android, installed wallet apps connect directly (Mobile Wallet Adapter). On iPhone, the page can be reopened inside a wallet's browser.
+- **Best price**: five sources are asked at once and ranked by what you actually receive after network costs: Jupiter (Metis, JupiterZ market makers, DFlow and OKX compete), Jupiter's fee-free router, DFlow, Raydium and deBridge.
+- **Checked before signing**: every transaction is simulated first. It's refused if it would spend more than you entered, pay less than the minimum, touch another token, cost more than 0.015 SOL on top, or hand over control of an account. Nothing unverified can be signed. See `src/lib/trade/verify.js`.
+- **Fast landing**: transactions go to your RPC, a public RPC and Jito at once and are resent until confirmed; Jupiter's own go through its landing service. A swap is only reported as not executed once it can no longer land.
+- **Warnings** for unverified or risky tokens. Swaps that lose 10% or more of their value, or have no market price to compare with, need an extra confirmation.
+- Token search by name, symbol or address; candlestick chart; auto or custom slippage; priority fee levels; swap history.
+
+Levcal adds no fee of its own. Limits of running without a server: DFlow is used through its rate-limited developer endpoint, because its production API needs a key and refuses browsers. WalletConnect QR codes aren't supported.
+
+## Calculate
 
 **Spot & Leverage calculators**
 - Linked entry / exit / % change fields. The field you are typing in is never rewritten.
@@ -17,7 +28,7 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 **Portfolio**
 - Multiple wallets on **Solana**, EVM chains (Ethereum, Base, Arbitrum, Optimism, BNB Chain, Polygon) and Bitcoin. The chain is detected from the address, and `.sol` names are resolved.
 - Several named portfolios to switch between (`P`), plus an "All" view; wallets can be moved between them
-- Wallets sync once when the page loads and again only when you press Refresh (`U`). A status line shows progress and what failed: all balances load in parallel, then one shared price round, with transactions alongside. SOL balances can optionally stay live over a WebSocket (Settings)
+- Wallets sync once when Calculate is first opened and again only when you press Refresh (`U`). A status line shows progress and what failed: all balances load in parallel, then one shared price round, with transactions alongside. SOL balances can optionally stay live over a WebSocket (Settings)
 - Major-asset prices stream from an exchange WebSocket
 - Balances are cached in IndexedDB, so the page renders straight away and refreshes in the background
 - Value history snapshots with 1D/1W/1M/3M/ALL charts, per wallet or in total
@@ -30,12 +41,14 @@ A crypto trading calculator and multi-chain portfolio tracker built with React +
 
 **Tools**: risk-based position sizing (R:R, required leverage), DCA averaging, a trade journal with CSV export, and price alerts (in-app and browser notifications).
 
-**Keyboard**: press `?` to see every shortcut. `1`–`6` switch tabs, and `↑`/`↓` step any number input (`Shift` ×10, `Alt` ×0.1). `Enter` moves to the next field and `H` turns on privacy mode. Hint badges can be switched off in Settings (`,`).
+**Keyboard**: press `?` to see every shortcut. `0` opens Trade, `9` Calculate, `1`–`6` the tabs inside it, `K` the wallet menu, and `↑`/`↓` step any number input (`Shift` ×10, `Alt` ×0.1). `Enter` moves to the next field and `H` turns on privacy mode. Hint badges can be switched off in Settings (`,`).
 
 ## Data sources
 
 | Data | Source |
 | --- | --- |
+| Swap quotes | Jupiter Swap V2, DFlow, Raydium, deBridge |
+| Token search, candles | Jupiter, with GeckoTerminal as chart fallback |
 | Solana balances | Your own RPC if set in Settings, otherwise Jupiter holdings (free public RPCs refuse token queries) |
 | Solana prices / token info | Jupiter Price V3 + Tokens V2 (keyless by default, optional API key in Settings) |
 | Live ticks | Coinbase WebSocket, then OKX, then polling Jupiter/CoinGecko |

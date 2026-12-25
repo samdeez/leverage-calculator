@@ -11,6 +11,18 @@ import { setSettings, useSettings } from "../lib/settingsStore";
 const Ctx = createContext(null);
 let startedInitialSync = false;
 
+/**
+ * The one automatic sync per page load. It runs when Calculate is first opened
+ * rather than on Trade, where swap quotes need the shared request allowance.
+ */
+export function syncOnce() {
+  storesReady.then(() => {
+    if (startedInitialSync) return;
+    startedInitialSync = true;
+    if (walletsStore.get().length) syncWallets();
+  });
+}
+
 /** Total, 24h change and merged assets for a set of wallets. */
 function summarize(wallets, byWallet) {
   const assets = new Map();
@@ -42,14 +54,8 @@ export function PortfolioProvider({ children }) {
   const settings = useSettings();
   const [ready, setReady] = useState(false);
 
-  // The one automatic sync: once per page load, after saved data is on screen.
   useEffect(() => {
-    storesReady.then(() => {
-      setReady(true);
-      if (startedInitialSync) return;
-      startedInitialSync = true;
-      if (walletsStore.get().length) syncWallets();
-    });
+    storesReady.then(() => setReady(true));
   }, []);
 
   /* -------------------------------------------------- optional live SOL */

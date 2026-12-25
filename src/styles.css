@@ -1776,8 +1776,7 @@ tr.clickable:hover {
 
 /* ---------------------------------------------- navigation: phone app bar */
 
-.tabIcon,
-.tabShort {
+.tabIcon {
   display: none;
 }
 @media only screen and (max-width: 720px) {
@@ -1836,12 +1835,6 @@ tr.clickable:hover {
     stroke-width: 1.7;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .tabLabel {
-    display: none;
-  }
-  .tabShort {
-    display: block;
   }
   .toasts {
     bottom: calc(76px + env(safe-area-inset-bottom));
@@ -2214,5 +2207,496 @@ button.planCard.active:hover:not(:disabled) {
   }
   .table.holdings .muted.tiny {
     letter-spacing: 0;
+  }
+}
+
+/* --------------------------------------------------------- sections, wallet */
+
+.appHeader .tabBar {
+  flex-wrap: nowrap;
+}
+.appHeader .tabBar button.tab {
+  margin: 0 2px;
+}
+.subTabs {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+.subTabs button,
+.subTabs button:hover:not(:disabled) {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 12px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  color: #9a9a9a;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.subTabs button:hover:not(:disabled) {
+  color: var(--text);
+}
+.subTabs button.active,
+.subTabs button.active:hover:not(:disabled) {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.walletBtn {
+  white-space: nowrap;
+}
+.walletBtn.on {
+  background: #00000055;
+  color: var(--text);
+}
+.walletBtn img {
+  border-radius: 4px;
+}
+.walletList {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.walletList button {
+  width: 100%;
+  margin: 3px 0;
+  padding: 9px 12px;
+  gap: 12px;
+  background: #ffffff0a;
+  border: 1px solid var(--line);
+  box-shadow: none;
+  color: var(--text);
+}
+.walletList button:hover:not(:disabled) {
+  background: #ffffff18;
+}
+.walletList img {
+  border-radius: 7px;
+}
+.walletList small {
+  margin-left: auto;
+  font-weight: 500;
+}
+.walletAddress {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------- trade */
+
+.tradeGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  margin-top: 12px;
+}
+.swapBox {
+  background: #00000040;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+input.swapInput:focus {
+  background: transparent;
+  box-shadow: none;
+}
+.swapBox:focus-within {
+  border-color: var(--focus);
+}
+.swapTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 26px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.swapMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.swapInput {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 4px 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+output.swapInput.muted {
+  color: var(--muted);
+}
+button.tokenBtn {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 10px 6px 7px;
+  background: var(--surface-2);
+  border-color: var(--line);
+  border-radius: 999px;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 15px;
+}
+button.tokenBtn:hover:not(:disabled) {
+  background: #3a3a3a;
+}
+.tokenIcon {
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #333;
+}
+.tokenIcon.blank {
+  display: inline-grid;
+  place-items: center;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+button.flipBtn {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -11px auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-2);
+  box-shadow: none;
+  color: var(--text);
+  font-size: 17px;
+}
+button.flipBtn:hover:not(:disabled) {
+  background: var(--brand);
+}
+.swapBtn {
+  width: 100%;
+  min-height: 46px;
+  margin: 12px 0 0;
+  justify-content: center;
+  font-size: 16px;
+}
+.notice {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+.notice.warn {
+  background: #c9850026;
+  color: #f0b640;
+}
+.notice.neg {
+  background: #b2222233;
+  color: #ff9a9a;
+}
+.quoteBox {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.quoteBox .row {
+  font-size: 13px;
+}
+.quoteBox .row button {
+  padding: 0;
+  font-size: 13px;
+}
+.sources summary,
+.swapSettings summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 0;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.sources summary::after,
+.swapSettings summary::after {
+  content: "▾";
+  color: var(--muted);
+}
+.swapSettings summary::after {
+  margin-left: auto;
+}
+details[open] > summary::after {
+  transform: rotate(180deg);
+}
+.sources summary button {
+  margin-left: auto;
+}
+.sources .syncDot {
+  border-radius: 50%;
+  background: var(--pos-text);
+}
+.sources .syncDot.busy {
+  background: var(--warn);
+}
+.sources ul,
+.swapHistory ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sources li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-left: 2px solid transparent;
+  letter-spacing: 0.3px;
+}
+.sources li.best {
+  border-left-color: var(--accent);
+  background: #ffffff0a;
+}
+.sources li small {
+  display: inline-block;
+  min-width: 62px;
+  text-align: right;
+}
+.safe {
+  margin: 6px 0 0;
+}
+.swapSettings {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.settingLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.settingLine .chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+}
+.input.slipInput {
+  width: 74px;
+  height: 26px;
+  font-size: 13px;
+}
+.marketHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.marketHead .segmented {
+  margin-left: auto;
+}
+.marketPrice {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.marketPrice small {
+  font-size: 13px;
+}
+.marketStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.marketStats dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.marketStats dd {
+  margin: 0;
+  font-weight: 600;
+}
+.marketStats dd button {
+  padding: 0;
+}
+.chartEmpty {
+  display: grid;
+  place-items: center;
+  height: 320px;
+}
+.candleRead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-height: 20px;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.candleWrap svg {
+  display: block;
+  touch-action: pan-y;
+  outline-offset: 2px;
+}
+.candleWrap .gridLine {
+  stroke: #ffffff12;
+}
+.candleWrap .axisText {
+  fill: #9a9a9a;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.candle.up {
+  --c: var(--pos-text);
+}
+.candle.down {
+  --c: var(--neg-text);
+}
+.candle line {
+  stroke: var(--c);
+}
+.candle .body {
+  stroke: var(--c);
+  fill: var(--c);
+}
+.candle.up .body {
+  fill: #212121;
+}
+.candle .vol {
+  fill: #ffffff26;
+}
+.candleWrap .lastLine {
+  stroke: var(--text-2);
+  stroke-dasharray: 2 4;
+  opacity: 0.6;
+}
+.candleWrap .lastTag {
+  fill: var(--brand);
+}
+.candleWrap .lastText {
+  fill: var(--text);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.candleWrap .crosshair {
+  stroke: #ffffff66;
+}
+.swapHistory li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.swapHistory li:first-child {
+  border-top: 0;
+}
+.swapWhat {
+  flex: 1;
+  min-width: 0;
+}
+.swapWhat small {
+  display: block;
+}
+.tokenList {
+  height: min(52vh, 440px);
+  margin: 10px -8px 0;
+  overflow-y: auto;
+}
+.tokenList h4 {
+  margin: 10px 8px 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tokenList p {
+  margin: 12px 8px;
+}
+button.tokenRow,
+button.tokenRow:hover:not(:disabled) {
+  display: flex;
+  width: 100%;
+  margin: 0;
+  padding: 7px 8px;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  letter-spacing: 0;
+}
+button.tokenRow.at {
+  background: #ffffff10;
+}
+.tokenName {
+  flex: 1;
+  min-width: 0;
+}
+.tokenRow b,
+.tokenRow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tokenRow small {
+  font-weight: 500;
+}
+.tokenSide {
+  text-align: right;
+}
+.verified {
+  margin-left: 4px;
+  color: #7fcfc5;
+}
+@media only screen and (min-width: 900px) {
+  .tradeGrid {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+  .swapCard {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+  .marketCard,
+  .swapHistory {
+    grid-column: 1;
+  }
+}
+@media only screen and (max-width: 720px) {
+  .appHeader {
+    padding-left: 10px;
+  }
+  .walletBtn .wide {
+    display: none;
+  }
+  .subTabs {
+    justify-content: flex-start;
+  }
+  .marketHead .segmented {
+    margin-left: 0;
+  }
+  .input.slipInput {
+    height: 30px;
+    font-size: 16px;
   }
 }

@@ -16,6 +16,13 @@ const limiter = windowLimiter(() => (getSettings().jupiterKey ? 10 : 5), 10300);
 // Every Jupiter call goes through the limiter and is retried on 429.
 const limit = (fn) => withRetry(() => limiter(fn));
 
+/** A trading request: ahead of background work, no slow retries, cancellable. */
+export const jupTrade = (path, { signal, timeout = 8000 } = {}) =>
+  limiter(() => getJson(`${BASE}${path}`, { headers: headers(), signal, timeout }), { urgent: true, signal });
+
+/** Land a signed swap. /execute has its own rate limit, so it skips the limiter. */
+export const jupExecute = (body) => getJson(`${BASE}/swap/v2/execute`, { method: "POST", headers: headers(), body, timeout: 45000 });
+
 // Tokens Jupiter has no market for (spam, dead memecoins). Wallets can hold
 // hundreds, so they're skipped for a few hours instead of using up the limit.
 const UNPRICED_KEY = "unpricedMints.v1";

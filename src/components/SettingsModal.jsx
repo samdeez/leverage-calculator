@@ -111,15 +111,15 @@ export default function SettingsModal({ onClose }) {
             {text("solanaWs", { placeholder: "derived from RPC URL", "aria-label": "Solana WebSocket URL" })}
           </Field>
           <Field label="Jupiter API key:" suffix="">
-            {text("jupiterKey", { type: "password", placeholder: "optional — raises price rate limits", "aria-label": "Jupiter API key", autoComplete: "off" })}
+            {text("jupiterKey", { type: "password", placeholder: "optional: fresher swap quotes and prices", "aria-label": "Jupiter API key", autoComplete: "off" })}
           </Field>
           <label className="check">
             <input type="checkbox" checked={s.liveWallets} onChange={(e) => setSettings({ liveWallets: e.target.checked })} /> Live SOL balances
             (keeps a WebSocket open between syncs)
           </label>
           <p className="muted tiny">
-            Wallets sync once when the page loads and whenever you press Refresh. Public endpoints are rate-limited: with more
-            than about five Solana wallets, your own RPC (Helius, Triton, QuickNode…) makes syncing much faster and gives full
+            Portfolio wallets sync once when you open Calculate and whenever you press Refresh. Public endpoints are rate-limited: with more
+            than about five Solana wallets, your own RPC (Helius, Triton, QuickNode…) makes syncing and swaps faster and gives full
             transaction history. Keys are stored only in this browser.
           </p>
         </section>

@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS = {
   showHints: true,
   privacy: false,
   dustUsd: 1,
+  slippageBps: "auto", // swaps: "auto" or basis points
+  tradeSpeed: "fast", // swap priority fee: normal | fast | turbo
 };
 
 let state = { ...DEFAULT_SETTINGS, ...lsGet(KEY, {}) };

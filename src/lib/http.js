@@ -1,7 +1,10 @@
 /** fetch JSON with a timeout. Throws on non-2xx. */
-export async function getJson(url, { timeout = 12000, headers, method = "GET", body } = {}) {
+export async function getJson(url, { timeout = 12000, headers, method = "GET", body, signal } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  const cancel = () => ctrl.abort();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
     const res = await fetch(url, {
       method,
@@ -12,11 +15,13 @@ export async function getJson(url, { timeout = 12000, headers, method = "GET", b
     if (!res.ok) {
       const err = new Error(`HTTP ${res.status} ${url.split("?")[0]}`);
       err.status = res.status;
+      err.body = await res.json().catch(() => null);
       throw err;
     }
     return await res.json();
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 
@@ -24,23 +29,41 @@ export async function getJson(url, { timeout = 12000, headers, method = "GET", b
  * Sliding-window limiter: at most `max()` starts in any `windowMs`. Bursts go
  * out immediately and only the overflow waits, which matches how gateways
  * count requests and is far quicker than spacing every call evenly.
+ * `urgent` calls (trade quotes) go ahead of queued background work, and a
+ * queued call whose `signal` was aborted is dropped without using a slot.
  */
 export function windowLimiter(max, windowMs) {
   const starts = [];
-  let chain = Promise.resolve();
-  return (fn) => {
-    const slot = chain.then(async () => {
-      for (;;) {
-        const now = Date.now();
-        while (starts.length && now - starts[0] >= windowMs) starts.shift();
-        if (starts.length < max()) break;
+  const queue = [];
+  let pumping = false;
+  const pump = async () => {
+    if (pumping) return;
+    pumping = true;
+    while (queue.length) {
+      const now = Date.now();
+      while (starts.length && now - starts[0] >= windowMs) starts.shift();
+      if (starts.length >= max()) {
         await sleep(starts[0] + windowMs - now + 5);
+        continue;
       }
-      starts.push(Date.now());
-    });
-    chain = slot;
-    return slot.then(fn);
+      const job = queue.shift();
+      if (job.signal?.aborted) {
+        job.reject(new DOMException("Aborted", "AbortError"));
+        continue;
+      }
+      starts.push(now);
+      job.resolve();
+    }
+    pumping = false;
   };
+  return (fn, { urgent = false, signal } = {}) =>
+    new Promise((resolve, reject) => {
+      const job = { resolve, reject, urgent, signal };
+      const at = urgent ? queue.findIndex((j) => !j.urgent) : -1;
+      if (at === -1) queue.push(job);
+      else queue.splice(at, 0, job);
+      pump();
+    }).then(fn);
 }
 
 /** Run `fn` over `items` with at most `size` in flight. Never rejects. */
